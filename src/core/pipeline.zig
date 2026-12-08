@@ -87,6 +87,8 @@ pub const Pipeline = struct {
     capture_active: std.atomic.Value(bool) = .init(false),
     encoder_active: std.atomic.Value(bool) = .init(false),
     audio_active: std.atomic.Value(bool) = .init(false),
+    pause_offset_ns: std.atomic.Value(u64) = .init(0),
+    pause_begin_ns: std.atomic.Value(u64) = .init(0),
 
     // Threads
     capture_thread: ?std.Thread = null,
@@ -206,6 +208,8 @@ pub const Pipeline = struct {
         self.audio_ready.store(false, .release);
         self.clock_started.store(false, .release);
         self.master_start_nanos = clock.MonotonicClock.nowNanos();
+        self.pause_offset_ns.store(0, .release);
+        self.pause_begin_ns.store(0, .release);
 
         self.is_running.store(true, .release);
         self.is_paused.store(false, .release);
@@ -276,6 +280,14 @@ pub const Pipeline = struct {
         _ = self.stats.encoded_frames.fetchAdd(1, .monotonic);
     }
 
+    fn mediaElapsedNs(self: *const Pipeline, now_ns: u64) u64 {
+        const begin = self.pause_begin_ns.load(.acquire);
+        const ref_ns = if (begin != 0) begin else now_ns;
+        const base = if (ref_ns > self.master_start_nanos) ref_ns - self.master_start_nanos else 0;
+        const off = self.pause_offset_ns.load(.acquire);
+        return if (base > off) base - off else 0;
+    }
+
     fn captureWorker(self: *Pipeline) void {
         const mmcss = enterMmcss("Games");
         defer leaveMmcss(mmcss);
@@ -326,16 +338,29 @@ pub const Pipeline = struct {
 
         while (self.capture_active.load(.acquire)) {
             if (self.is_paused.load(.monotonic)) {
-                std.Thread.yield() catch {};
+                if (self.pause_begin_ns.load(.acquire) == 0) {
+                    self.pause_begin_ns.store(clock.MonotonicClock.nowNanos(), .release);
+                }
+                clock.sleepMs(5);
                 continue;
+            }
+            const paused_at = self.pause_begin_ns.load(.acquire);
+            if (paused_at != 0) {
+                const resume_ns = clock.MonotonicClock.nowNanos();
+                const paused_for = if (resume_ns > paused_at) resume_ns - paused_at else 0;
+                _ = self.pause_offset_ns.fetchAdd(paused_for, .acq_rel);
+                self.pause_begin_ns.store(0, .release);
+                next_target_time = resume_ns + frame_interval_ns;
             }
 
             clock.sleepPreciseUntil(next_target_time);
 
             const now_ns = clock.MonotonicClock.nowNanos();
-            const real_pts_nanos = if (now_ns > self.master_start_nanos) now_ns - self.master_start_nanos else 0;
-            self.stats.duration_nanos.store(real_pts_nanos, .monotonic);
-            const grid_pts_nanos = frame_idx * frame_interval_ns;
+            const media_ns = self.mediaElapsedNs(now_ns);
+            self.stats.duration_nanos.store(media_ns, .monotonic);
+            var slot = (media_ns + frame_interval_ns / 2) / frame_interval_ns;
+            if (slot < frame_idx) slot = frame_idx;
+            const grid_pts_nanos = slot * frame_interval_ns;
 
             const maybe_frame = if (self.cap) |*c| c.acquireFrame(1, grid_pts_nanos) catch |err| blk: {
                 log.warn("Capture frame error: {s}", .{@errorName(err)});
@@ -352,7 +377,7 @@ pub const Pipeline = struct {
                     }
                 }
 
-                if (frame_idx % 2 == 0 and !self.cfg.video.low_end_mode and app_window.imgui_is_preview_enabled()) {
+                if (slot % 2 == 0 and !self.cfg.video.low_end_mode and app_window.imgui_is_preview_enabled()) {
                     app_window.imgui_update_preview_d3d11(frame.gpu_texture_ptr, @intCast(frame.width), @intCast(frame.height));
                 }
 
@@ -366,12 +391,12 @@ pub const Pipeline = struct {
                 } else if (self.frame_ready_event) |ev| {
                     _ = SetEvent(ev);
                 }
-                frame_idx += 1;
+                frame_idx = slot + 1;
             } else if (last_valid_frame) |prev| {
                 if (self.frame_ring.available() < 2) {
                     var repeat_frame = prev;
                     repeat_frame.pts_nanos = grid_pts_nanos;
-                    repeat_frame.frame_index = frame_idx;
+                    repeat_frame.frame_index = slot;
                     repeat_frame.is_repeat = true;
 
                     last_valid_frame.?.pts_nanos = grid_pts_nanos;
@@ -381,7 +406,7 @@ pub const Pipeline = struct {
                     } else if (self.frame_ready_event) |ev| {
                         _ = SetEvent(ev);
                     }
-                    frame_idx += 1;
+                    frame_idx = slot + 1;
                 }
             }
 
@@ -389,7 +414,6 @@ pub const Pipeline = struct {
             if (current_now >= next_target_time + (frame_interval_ns * 2)) {
                 const missed = (current_now - next_target_time) / frame_interval_ns;
                 next_target_time += (missed + 1) * frame_interval_ns;
-                frame_idx += missed;
             } else {
                 next_target_time += frame_interval_ns;
             }
@@ -440,11 +464,20 @@ pub const Pipeline = struct {
         fn write(self: *AudioFifo, samples: []const f32) void {
             const even_len = samples.len & ~@as(usize, 1);
             for (samples[0..even_len]) |s| {
-                if (self.count >= self.buffer.len) break;
+                if (self.count >= self.buffer.len) {
+                    self.head = (self.head + 2) % self.buffer.len;
+                    self.count -= 2;
+                }
                 self.buffer[self.tail] = s;
                 self.tail = (self.tail + 1) % self.buffer.len;
                 self.count += 1;
             }
+        }
+
+        fn discard(self: *AudioFifo, num: usize) void {
+            const n = @min(num, self.count) & ~@as(usize, 1);
+            self.head = (self.head + n) % self.buffer.len;
+            self.count -= n;
         }
 
         fn read(self: *AudioFifo, out: []f32) usize {
@@ -472,6 +505,54 @@ pub const Pipeline = struct {
     const MAX_AUDIO_SOURCES = 4;
     const SOURCE_MIX_TRACK = 0;
     const MIX_SAMPLE_RATE: u32 = 48000;
+    const AUDIO_GAP_FILL_FRAMES: u64 = 1920;
+    const AUDIO_LEAD_LIMIT_FRAMES: u64 = 2400;
+    const AUDIO_BACKLOG_TRIM_FLOATS: usize = 9600;
+    const AUDIO_BACKLOG_KEEP_FLOATS: usize = 3840;
+
+    const LinearResampler = struct {
+        prev_l: f32 = 0.0,
+        prev_r: f32 = 0.0,
+        pos: f64 = 0.0,
+        primed: bool = false,
+
+        fn process(self: *LinearResampler, src: []const f32, src_rate: u32, dst: []f32, dst_rate: u32) u32 {
+            const frames = src.len / 2;
+            if (frames == 0) return 0;
+            if (src_rate == dst_rate) {
+                const n = @min(frames * 2, dst.len);
+                @memcpy(dst[0..n], src[0..n]);
+                return @intCast(n);
+            }
+            if (!self.primed) {
+                self.prev_l = src[0];
+                self.prev_r = src[1];
+                self.pos = 1.0;
+                self.primed = true;
+            }
+            const step = @as(f64, @floatFromInt(src_rate)) / @as(f64, @floatFromInt(dst_rate));
+            const max_out = dst.len / 2;
+            var out: usize = 0;
+            while (out < max_out) {
+                const i: usize = @intFromFloat(self.pos);
+                if (i >= frames) break;
+                const frac: f32 = @floatCast(self.pos - @as(f64, @floatFromInt(i)));
+                const l0 = if (i == 0) self.prev_l else src[(i - 1) * 2];
+                const r0 = if (i == 0) self.prev_r else src[(i - 1) * 2 + 1];
+                const l1 = src[i * 2];
+                const r1 = src[i * 2 + 1];
+                dst[out * 2] = l0 + (l1 - l0) * frac;
+                dst[out * 2 + 1] = r0 + (r1 - r0) * frac;
+                out += 1;
+                self.pos += step;
+            }
+            self.pos -= @as(f64, @floatFromInt(frames));
+            if (self.pos < 0.0) self.pos = 0.0;
+            self.prev_l = src[(frames - 1) * 2];
+            self.prev_r = src[(frames - 1) * 2 + 1];
+            return @intCast(out * 2);
+        }
+    };
 
     const AudioSource = struct {
         is_mic: bool = false,
@@ -483,41 +564,12 @@ pub const Pipeline = struct {
         capture: ?wasapi.WasapiCapture = null,
         proc_capture: ?*anyopaque = null,
         fifo: AudioFifo = .{},
+        resampler: LinearResampler = .{},
         dsp: audio_dsp.VoiceChain = audio_dsp.VoiceChain.init(48000.0),
         sys_dsp: audio_dsp.SystemChain = audio_dsp.SystemChain.init(48000.0),
         buffer: [8192]f32 = undefined,
-        resample_buffer: [8192]f32 = undefined,
+        resample_buffer: [24576]f32 = undefined,
     };
-
-    fn resampleLinear(
-        src: []const f32,
-        src_rate: u32,
-        dst: []f32,
-        dst_rate: u32,
-        dst_channels: u32,
-    ) u32 {
-        if (src_rate == dst_rate or src.len < 2) {
-            const n = @min(src.len, dst.len);
-            @memcpy(dst[0..n], src[0..n]);
-            return @intCast(n);
-        }
-        const ch = if (dst_channels == 0) 2 else dst_channels;
-        const src_frames = src.len / ch;
-        const ratio = @as(f64, @floatFromInt(src_rate)) / @as(f64, @floatFromInt(dst_rate));
-        var dst_frames: usize = 0;
-        while (dst_frames < dst.len / ch) : (dst_frames += 1) {
-            const src_pos = @as(f64, @floatFromInt(dst_frames)) * ratio;
-            const pos_int: usize = @intFromFloat(src_pos);
-            if (pos_int + 1 >= src_frames) break;
-            const frac: f32 = @floatCast(src_pos - @as(f64, @floatFromInt(pos_int)));
-            for (0..ch) |c| {
-                const s0 = src[pos_int * ch + c];
-                const s1 = src[(pos_int + 1) * ch + c];
-                dst[dst_frames * ch + c] = s0 + (s1 - s0) * frac;
-            }
-        }
-        return @intCast(dst_frames * ch);
-    }
 
     fn audioWorker(self: *Pipeline) void {
         const mmcss = enterMmcss("Pro Audio");
@@ -651,10 +703,26 @@ pub const Pipeline = struct {
 
         while (self.audio_active.load(.acquire)) {
             var did_read = false;
+            if (self.is_paused.load(.monotonic) or self.pause_begin_ns.load(.acquire) != 0) {
+                for (&sources) |*src| {
+                    if (!src.enabled) continue;
+                    if (src.proc_capture) |ph| {
+                        while (process_audio_read(ph, &src.buffer, @intCast(src.buffer.len), &src.peak) > 0) {}
+                    } else if (src.capture) |*c| {
+                        while (c.readSamples(&src.buffer, &src.peak) > 0) {}
+                    }
+                    src.fifo.discard(src.fifo.count);
+                    src.resampler = .{};
+                }
+                self.stats.audio_peak_system.store(0, .monotonic);
+                self.stats.audio_peak_mic.store(0, .monotonic);
+                clock.sleepMs(5);
+                continue;
+            }
             const now_ns = clock.MonotonicClock.nowNanos();
-            const elapsed_ns = if (now_ns > self.master_start_nanos) now_ns - self.master_start_nanos else 0;
+            const elapsed_ns = self.mediaElapsedNs(now_ns);
             const expected_frames = (elapsed_ns * sample_rate) / std.time.ns_per_s;
-            const max_allowed_frames = expected_frames + 4800;
+            const max_allowed_frames = expected_frames + AUDIO_LEAD_LIMIT_FRAMES;
 
             const cur_audio_cfg = self.cfg.audio;
             const dsp_changed = (cur_audio_cfg.mic_noise_suppression != prev_audio_cfg.mic_noise_suppression) or
@@ -728,12 +796,11 @@ pub const Pipeline = struct {
 
                 var out_samples: []f32 = undefined;
                 if (src_sr != MIX_SAMPLE_RATE) {
-                    const converted = resampleLinear(
+                    const converted = src.resampler.process(
                         src.buffer[0..raw_count],
                         src_sr,
                         &src.resample_buffer,
                         MIX_SAMPLE_RATE,
-                        2,
                     );
                     out_samples = src.resample_buffer[0..converted];
                 } else {
@@ -755,9 +822,19 @@ pub const Pipeline = struct {
             self.stats.audio_peak_mic.store(scaled_mic, .monotonic);
 
             var max_count: usize = 0;
+            var any_enabled = false;
             for (&sources) |*src| {
                 if (!src.enabled) continue;
+                any_enabled = true;
                 if (src.fifo.count > max_count) max_count = src.fifo.count;
+            }
+            if (any_enabled and expected_frames > total_frames_written + AUDIO_GAP_FILL_FRAMES) {
+                const deficit_floats: usize = @intCast(@min((expected_frames - total_frames_written) * 2, 8192));
+                for (&sources) |*src| {
+                    if (!src.enabled) continue;
+                    if (src.fifo.count < deficit_floats) src.fifo.padZeros(deficit_floats - src.fifo.count);
+                    if (src.fifo.count > max_count) max_count = src.fifo.count;
+                }
             }
             for (&sources) |*src| {
                 if (!src.enabled) continue;
@@ -807,7 +884,16 @@ pub const Pipeline = struct {
                 }
             }
 
-            if (expected_frames > total_frames_written + 4800) {
+            if (total_frames_written >= max_allowed_frames) {
+                for (&sources) |*src| {
+                    if (!src.enabled) continue;
+                    if (src.fifo.count > AUDIO_BACKLOG_TRIM_FLOATS) {
+                        src.fifo.discard(src.fifo.count - AUDIO_BACKLOG_KEEP_FLOATS);
+                    }
+                }
+            }
+
+            if (!any_enabled and expected_frames > total_frames_written + AUDIO_GAP_FILL_FRAMES) {
                 const diff_frames = expected_frames - total_frames_written;
                 const chunk_frames: usize = @intCast(@min(diff_frames, 960));
                 const float_count: usize = chunk_frames * 2;
@@ -828,7 +914,7 @@ pub const Pipeline = struct {
             if (!did_read) {
                 clock.sleepMs(5);
             } else {
-                clock.sleepMs(1);
+                clock.sleepMs(3);
             }
         }
     }

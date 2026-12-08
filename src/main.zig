@@ -227,10 +227,28 @@ pub fn main() !void {
             var recorder_pipeline = lifescreen.pipeline.Pipeline.init(allocator, cfg, &global_stats, &cmd_queue);
 
             const test_output_filename = "test_screen_recording.mkv";
-            log.info("Starting live recording to '{s}' for 2 seconds...", .{test_output_filename});
+            var test_secs: u32 = 2;
+            if (std.mem.indexOf(u8, cmd_line, "--headless-secs=")) |pos| {
+                const rest = cmd_line[pos + "--headless-secs=".len ..];
+                var end: usize = 0;
+                while (end < rest.len and rest[end] >= '0' and rest[end] <= '9') : (end += 1) {}
+                test_secs = std.fmt.parseInt(u32, rest[0..end], 10) catch 2;
+                if (test_secs == 0) test_secs = 2;
+            }
+            const test_pause = (std.mem.indexOf(u8, cmd_line, "--headless-pause") != null);
+            log.info("Starting live recording to '{s}' for {d} seconds (pause test={any})...", .{ test_output_filename, test_secs, test_pause });
 
             try recorder_pipeline.start(.{ .capture_type = .entire_screen }, test_output_filename);
-            lifescreen.clock.sleepMs(2000);
+            if (test_pause) {
+                const half_ms = test_secs * 500;
+                lifescreen.clock.sleepMs(half_ms);
+                recorder_pipeline.is_paused.store(true, .release);
+                lifescreen.clock.sleepMs(2000);
+                recorder_pipeline.is_paused.store(false, .release);
+                lifescreen.clock.sleepMs(test_secs * 1000 - half_ms);
+            } else {
+                lifescreen.clock.sleepMs(test_secs * 1000);
+            }
             recorder_pipeline.stop();
 
             const final_stats = global_stats.readSnapshot();

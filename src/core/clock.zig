@@ -38,24 +38,19 @@ pub fn sleepPreciseUntil(target_time_nanos: u64) void {
         const now = MonotonicClock.nowNanos();
         if (now >= target_time_nanos) break;
         const diff_ns = target_time_nanos - now;
+        if (diff_ns < 200_000) break;
         if (tls_highres_timer) |timer| {
-            if (diff_ns >= 450_000) {
-                const wait_ns = diff_ns - 250_000;
-                var due_100ns: i64 = -@as(i64, @intCast(wait_ns / 100));
-                if (due_100ns < 0 and SetWaitableTimer(timer, &due_100ns, 0, null, null, 0) != 0) {
-                    _ = WaitForSingleObject(timer, 50);
-                    continue;
-                }
+            const wait_ns = diff_ns - 50_000;
+            var due_100ns: i64 = -@as(i64, @intCast(wait_ns / 100));
+            if (due_100ns < 0 and SetWaitableTimer(timer, &due_100ns, 0, null, null, 0) != 0) {
+                _ = WaitForSingleObject(timer, 50);
+                continue;
             }
-        } else if (diff_ns >= 2_000_000) {
+        } else if (diff_ns >= 1_500_000) {
             Sleep(1);
             continue;
         }
-        if (diff_ns >= 120_000) {
-            std.Thread.yield() catch {};
-        } else {
-            std.atomic.spinLoopHint();
-        }
+        std.Thread.yield() catch {};
     }
 }
 

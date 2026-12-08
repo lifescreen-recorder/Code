@@ -523,6 +523,7 @@ pub const WasapiCapture = struct {
         var max_peak: f32 = 0.0;
 
         while (true) {
+            if (samples_written > 0 and samples_written + packet_size * 2 > out_samples.len) break;
             var data_ptr: ?[*]u8 = null;
             var num_frames: u32 = 0;
             var flags: u32 = 0;
@@ -616,7 +617,6 @@ pub const WasapiCapture = struct {
 
             _ = self.capture_client.vtable.ReleaseBuffer(self.capture_client, num_frames);
 
-            if (samples_written >= out_samples.len) break;
             if (self.capture_client.vtable.GetNextPacketSize(self.capture_client, &packet_size) != S_OK or packet_size == 0) break;
         }
 

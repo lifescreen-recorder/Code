@@ -256,7 +256,7 @@ uint32_t process_audio_read(void* handle, float* out_samples, uint32_t max_float
     uint32_t total_written = 0;
     float peak = 0.0f;
 
-    while (packet_len > 0 && total_written + 2 <= max_floats) {
+    while (packet_len > 0 && (total_written == 0 || total_written + packet_len * 2 <= max_floats)) {
         BYTE *pData = NULL;
         UINT32 numFrames = 0;
         DWORD flags = 0;
@@ -291,7 +291,6 @@ uint32_t process_audio_read(void* handle, float* out_samples, uint32_t max_float
         total_written += frames_to_copy * 2;
         inst->capture_client->lpVtbl->ReleaseBuffer(inst->capture_client, numFrames);
 
-        if (total_written + 2 > max_floats) break;
         if (FAILED(inst->capture_client->lpVtbl->GetNextPacketSize(inst->capture_client, &packet_len))) break;
     }
 
