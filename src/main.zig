@@ -14,7 +14,48 @@ const win32 = if (is_windows) struct {
     extern "winmm" fn timeEndPeriod(uPeriod: u32) callconv(.winapi) u32;
     extern "user32" fn SetProcessDPIAware() callconv(.winapi) i32;
     extern "user32" fn SetProcessDpiAwarenessContext(value: isize) callconv(.winapi) i32;
+    extern "kernel32" fn SetUnhandledExceptionFilter(filter: ?*const fn (*EXCEPTION_POINTERS) callconv(.winapi) i32) callconv(.winapi) ?*anyopaque;
+    extern "kernel32" fn CreateFileA(lpFileName: [*:0]const u8, dwDesiredAccess: u32, dwShareMode: u32, lpSecurityAttributes: ?*anyopaque, dwCreationDisposition: u32, dwFlagsAndAttributes: u32, hTemplateFile: ?*anyopaque) callconv(.winapi) ?*anyopaque;
+    extern "kernel32" fn WriteFile(hFile: *anyopaque, lpBuffer: [*]const u8, nNumberOfBytesToWrite: u32, lpNumberOfBytesWritten: *u32, lpOverlapped: ?*anyopaque) callconv(.winapi) i32;
+    extern "kernel32" fn CloseHandle(hObject: *anyopaque) callconv(.winapi) i32;
+    extern "kernel32" fn GetTickCount64() callconv(.winapi) u64;
 } else struct {};
+
+const EXCEPTION_RECORD = extern struct {
+    ExceptionCode: u32,
+    ExceptionFlags: u32,
+    ExceptionRecord: ?*EXCEPTION_RECORD,
+    ExceptionAddress: ?*anyopaque,
+    NumberParameters: u32,
+    ExceptionInformation: [15]usize,
+};
+
+const EXCEPTION_POINTERS = extern struct {
+    ExceptionRecord: ?*EXCEPTION_RECORD,
+    ContextRecord: ?*anyopaque,
+};
+
+var g_crash_log_path: [512]u8 = @splat(0);
+
+fn crashExceptionFilter(info: *EXCEPTION_POINTERS) callconv(.winapi) i32 {
+    if (!is_windows) return 0;
+    const path_z: [*:0]const u8 = if (g_crash_log_path[0] != 0) @ptrCast(&g_crash_log_path) else "lifescreen_crash.log";
+    const h = win32.CreateFileA(path_z, 0x40000000, 1, null, 2, 0x80, null);
+    if (h) |file| {
+        const invalid: ?*anyopaque = @ptrFromInt(std.math.maxInt(usize));
+        if (file != invalid) {
+            var buf: [256]u8 = undefined;
+            const code: u32 = if (info.ExceptionRecord) |r| r.ExceptionCode else 0;
+            const addr: usize = if (info.ExceptionRecord) |r| @intFromPtr(r.ExceptionAddress) else 0;
+            const tick: u64 = win32.GetTickCount64();
+            const msg = std.fmt.bufPrint(&buf, "LifeScreen crash\r\nExceptionCode: 0x{X:0>8}\r\nAddress: 0x{X}\r\nUptimeMs: {d}\r\n", .{ code, addr, tick }) catch "LifeScreen crash\r\n";
+            var written: u32 = 0;
+            _ = win32.WriteFile(file, msg.ptr, @intCast(msg.len), &written, null);
+            _ = win32.CloseHandle(file);
+        }
+    }
+    return 0;
+}
 
 const MEMORYSTATUSEX = extern struct {
     dwLength: u32,
@@ -31,9 +72,9 @@ const MEMORYSTATUSEX = extern struct {
 pub fn main() !void {
     if (is_windows) {
         _ = win32.AttachConsole(0xFFFFFFFF); // Attach to parent console if invoked from CLI
-        // Enable Per-Monitor DPI Awareness V2 for 1:1 pixel coords and cursor alignment
-        _ = win32.SetProcessDpiAwarenessContext(-4); // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
+        _ = win32.SetProcessDpiAwarenessContext(-4);
         _ = win32.SetProcessDPIAware();
+        _ = win32.SetUnhandledExceptionFilter(&crashExceptionFilter);
 
         _ = win32.timeBeginPeriod(1);
     }
@@ -61,6 +102,10 @@ pub fn main() !void {
     // 2. Load configuration
     const config_dir = try lifescreen.paths.getConfigDirPath(allocator);
     defer allocator.free(config_dir);
+
+    if (is_windows) {
+        if (std.fmt.bufPrint(&g_crash_log_path, "{s}\\lifescreen_crash.log\x00", .{config_dir})) |_| {} else |_| {}
+    }
 
     const config_file = try std.fs.path.join(allocator, &[_][]const u8{ config_dir, "config.json" });
     defer allocator.free(config_file);

@@ -122,6 +122,7 @@ typedef struct ProcessAudioCapture {
     IAudioClient *client;
     IAudioCaptureClient *capture_client;
     bool com_init;
+    bool device_lost;
 } ProcessAudioCapture;
 
 void* process_audio_open(uint32_t target_pid, bool exclude_process) {
@@ -247,8 +248,20 @@ uint32_t process_audio_read(void* handle, float* out_samples, uint32_t max_float
     }
 
     ProcessAudioCapture *inst = (ProcessAudioCapture*)handle;
+    if (!inst || inst->device_lost) {
+        if (out_peak) *out_peak = 0.0f;
+        return 0;
+    }
     UINT32 packet_len = 0;
-    if (FAILED(inst->capture_client->lpVtbl->GetNextPacketSize(inst->capture_client, &packet_len)) || packet_len == 0) {
+    HRESULT hr_next = inst->capture_client->lpVtbl->GetNextPacketSize(inst->capture_client, &packet_len);
+    if (FAILED(hr_next)) {
+        if ((uint32_t)hr_next == 0x88890004u || (uint32_t)hr_next == 0x88890010u) {
+            inst->device_lost = true;
+        }
+        if (out_peak) *out_peak = 0.0f;
+        return 0;
+    }
+    if (packet_len == 0) {
         if (out_peak) *out_peak = 0.0f;
         return 0;
     }
@@ -269,7 +282,13 @@ uint32_t process_audio_read(void* handle, float* out_samples, uint32_t max_float
             NULL,
             NULL
         );
-        if (FAILED(hr) || numFrames == 0) break;
+        if (FAILED(hr)) {
+            if ((uint32_t)hr == 0x88890004u || (uint32_t)hr == 0x88890010u) {
+                inst->device_lost = true;
+            }
+            break;
+        }
+        if (numFrames == 0) break;
 
         uint32_t frames_to_copy = numFrames;
         if (total_written + frames_to_copy * 2 > max_floats) {
@@ -296,6 +315,12 @@ uint32_t process_audio_read(void* handle, float* out_samples, uint32_t max_float
 
     if (out_peak) *out_peak = peak > 1.0f ? 1.0f : peak;
     return total_written;
+}
+
+bool process_audio_is_lost(void* handle) {
+    if (!handle) return true;
+    ProcessAudioCapture *inst = (ProcessAudioCapture*)handle;
+    return inst->device_lost;
 }
 
 void process_audio_close(void* handle) {

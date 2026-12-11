@@ -2,6 +2,7 @@
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <dwmapi.h>
 #include <commdlg.h>
 #include <d3d11.h>
 #include <shlobj.h>
@@ -965,17 +966,46 @@ static LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
     return DefWindowProcW(hWnd, msg, wParam, lParam);
 }
 
-static void setup_modern_dark_theme(void) {
+static bool g_hasIconFont = false;
+static int g_uiTheme = 0;
+
+static const char* ic(const char* icon_utf8, const char* label) {
+    static char bufs[12][256];
+    static int idx = 0;
+    char* b = bufs[idx];
+    idx = (idx + 1) % 12;
+    if (g_hasIconFont && icon_utf8 && icon_utf8[0] != '\0') {
+        snprintf(b, 256, "%s  %s", icon_utf8, label ? label : "");
+        return b;
+    }
+    return label ? label : "";
+}
+
+static ImVec4 theme_card_bg(void) {
+    if (g_uiTheme == 2) return ImVec4(1.00f, 1.00f, 1.00f, 1.00f);
+    if (g_uiTheme == 1) return ImVec4(0.09f, 0.08f, 0.16f, 1.00f);
+    return ImVec4(0.08f, 0.11f, 0.15f, 1.00f);
+}
+
+static void sync_dwm_titlebar_theme(HWND hwnd, bool dark) {
+    if (!hwnd) return;
+    BOOL use_dark = dark ? TRUE : FALSE;
+    DwmSetWindowAttribute(hwnd, 20, &use_dark, sizeof(use_dark));
+    DwmSetWindowAttribute(hwnd, 19, &use_dark, sizeof(use_dark));
+}
+
+static void apply_studio_theme(int theme_idx) {
+    g_uiTheme = theme_idx % 3;
     ImGuiStyle& style = ImGui::GetStyle();
     ImVec4* colors = style.Colors;
 
     style.WindowRounding    = 10.0f;
-    style.ChildRounding     = 10.0f;
-    style.FrameRounding     = 6.0f;
-    style.PopupRounding     = 8.0f;
-    style.ScrollbarRounding = 6.0f;
-    style.GrabRounding      = 6.0f;
-    style.TabRounding       = 6.0f;
+    style.ChildRounding     = 12.0f;
+    style.FrameRounding     = 8.0f;
+    style.PopupRounding     = 10.0f;
+    style.ScrollbarRounding = 8.0f;
+    style.GrabRounding      = 8.0f;
+    style.TabRounding       = 8.0f;
 
     style.WindowBorderSize  = 0.0f;
     style.ChildBorderSize   = 1.0f;
@@ -983,45 +1013,126 @@ static void setup_modern_dark_theme(void) {
     style.PopupBorderSize   = 1.0f;
 
     style.WindowPadding     = ImVec2(14.0f, 12.0f);
-    style.FramePadding      = ImVec2(10.0f, 5.0f);
+    style.FramePadding      = ImVec2(10.0f, 6.0f);
     style.ItemSpacing       = ImVec2(8.0f, 7.0f);
     style.ItemInnerSpacing  = ImVec2(6.0f, 5.0f);
 
-    colors[ImGuiCol_Text]                  = ImVec4(0.94f, 0.96f, 0.99f, 1.00f);
-    colors[ImGuiCol_TextDisabled]          = ImVec4(0.55f, 0.60f, 0.68f, 1.00f);
-    colors[ImGuiCol_WindowBg]              = ImVec4(0.05f, 0.07f, 0.09f, 1.00f);
-    colors[ImGuiCol_ChildBg]               = ImVec4(0.08f, 0.11f, 0.14f, 1.00f);
-    colors[ImGuiCol_PopupBg]               = ImVec4(0.09f, 0.12f, 0.16f, 0.98f);
-    colors[ImGuiCol_Border]                = ImVec4(0.16f, 0.20f, 0.26f, 0.95f);
-    colors[ImGuiCol_BorderShadow]          = ImVec4(0.00f, 0.00f, 0.00f, 0.00f);
-    colors[ImGuiCol_FrameBg]               = ImVec4(0.12f, 0.15f, 0.20f, 1.00f);
-    colors[ImGuiCol_FrameBgHovered]        = ImVec4(0.16f, 0.20f, 0.27f, 1.00f);
-    colors[ImGuiCol_FrameBgActive]         = ImVec4(0.20f, 0.26f, 0.35f, 1.00f);
-    colors[ImGuiCol_TitleBg]               = ImVec4(0.06f, 0.08f, 0.11f, 1.00f);
-    colors[ImGuiCol_TitleBgActive]         = ImVec4(0.09f, 0.12f, 0.16f, 1.00f);
-    colors[ImGuiCol_TitleBgCollapsed]      = ImVec4(0.06f, 0.08f, 0.11f, 1.00f);
-    colors[ImGuiCol_MenuBarBg]             = ImVec4(0.08f, 0.10f, 0.13f, 1.00f);
-    colors[ImGuiCol_ScrollbarBg]           = ImVec4(0.06f, 0.08f, 0.10f, 0.60f);
-    colors[ImGuiCol_ScrollbarGrab]         = ImVec4(0.20f, 0.25f, 0.32f, 1.00f);
-    colors[ImGuiCol_ScrollbarGrabHovered]  = ImVec4(0.26f, 0.32f, 0.41f, 1.00f);
-    colors[ImGuiCol_ScrollbarGrabActive]   = ImVec4(0.32f, 0.39f, 0.50f, 1.00f);
-    colors[ImGuiCol_CheckMark]             = ImVec4(0.24f, 0.66f, 1.00f, 1.00f);
-    colors[ImGuiCol_SliderGrab]            = ImVec4(0.24f, 0.66f, 1.00f, 1.00f);
-    colors[ImGuiCol_SliderGrabActive]      = ImVec4(0.42f, 0.76f, 1.00f, 1.00f);
-    colors[ImGuiCol_Button]                = ImVec4(0.14f, 0.18f, 0.24f, 1.00f);
-    colors[ImGuiCol_ButtonHovered]         = ImVec4(0.19f, 0.25f, 0.33f, 1.00f);
-    colors[ImGuiCol_ButtonActive]          = ImVec4(0.23f, 0.30f, 0.40f, 1.00f);
-    colors[ImGuiCol_Header]                = ImVec4(0.15f, 0.20f, 0.27f, 1.00f);
-    colors[ImGuiCol_HeaderHovered]         = ImVec4(0.20f, 0.27f, 0.36f, 1.00f);
-    colors[ImGuiCol_HeaderActive]          = ImVec4(0.24f, 0.32f, 0.43f, 1.00f);
-    colors[ImGuiCol_Separator]             = ImVec4(0.16f, 0.20f, 0.26f, 0.90f);
-    colors[ImGuiCol_Tab]                   = ImVec4(0.08f, 0.11f, 0.14f, 1.00f);
-    colors[ImGuiCol_TabHovered]            = ImVec4(0.15f, 0.20f, 0.27f, 1.00f);
-    colors[ImGuiCol_TabActive]             = ImVec4(0.14f, 0.19f, 0.26f, 1.00f);
-    colors[ImGuiCol_TabUnfocused]          = ImVec4(0.07f, 0.09f, 0.12f, 1.00f);
-    colors[ImGuiCol_TabUnfocusedActive]    = ImVec4(0.11f, 0.14f, 0.19f, 1.00f);
-    colors[ImGuiCol_PlotHistogram]         = ImVec4(0.18f, 0.78f, 0.45f, 1.00f);
-    colors[ImGuiCol_PlotHistogramHovered]  = ImVec4(0.24f, 0.88f, 0.52f, 1.00f);
+    if (g_uiTheme == 2) {
+        colors[ImGuiCol_Text]                  = ImVec4(0.08f, 0.11f, 0.18f, 1.00f);
+        colors[ImGuiCol_TextDisabled]          = ImVec4(0.42f, 0.47f, 0.56f, 1.00f);
+        colors[ImGuiCol_WindowBg]              = ImVec4(0.95f, 0.96f, 0.98f, 1.00f);
+        colors[ImGuiCol_ChildBg]               = ImVec4(1.00f, 1.00f, 1.00f, 1.00f);
+        colors[ImGuiCol_PopupBg]               = ImVec4(1.00f, 1.00f, 1.00f, 0.99f);
+        colors[ImGuiCol_Border]                = ImVec4(0.84f, 0.87f, 0.92f, 1.00f);
+        colors[ImGuiCol_BorderShadow]          = ImVec4(0.00f, 0.00f, 0.00f, 0.00f);
+        colors[ImGuiCol_FrameBg]               = ImVec4(0.94f, 0.96f, 0.98f, 1.00f);
+        colors[ImGuiCol_FrameBgHovered]        = ImVec4(0.89f, 0.92f, 0.97f, 1.00f);
+        colors[ImGuiCol_FrameBgActive]         = ImVec4(0.83f, 0.88f, 0.96f, 1.00f);
+        colors[ImGuiCol_TitleBg]               = ImVec4(0.92f, 0.94f, 0.97f, 1.00f);
+        colors[ImGuiCol_TitleBgActive]         = ImVec4(0.88f, 0.91f, 0.96f, 1.00f);
+        colors[ImGuiCol_TitleBgCollapsed]      = ImVec4(0.92f, 0.94f, 0.97f, 1.00f);
+        colors[ImGuiCol_MenuBarBg]             = ImVec4(0.93f, 0.95f, 0.98f, 1.00f);
+        colors[ImGuiCol_ScrollbarBg]           = ImVec4(0.94f, 0.95f, 0.97f, 0.80f);
+        colors[ImGuiCol_ScrollbarGrab]         = ImVec4(0.74f, 0.78f, 0.85f, 1.00f);
+        colors[ImGuiCol_ScrollbarGrabHovered]  = ImVec4(0.62f, 0.68f, 0.78f, 1.00f);
+        colors[ImGuiCol_ScrollbarGrabActive]   = ImVec4(0.48f, 0.56f, 0.68f, 1.00f);
+        colors[ImGuiCol_CheckMark]             = ImVec4(0.15f, 0.39f, 0.92f, 1.00f);
+        colors[ImGuiCol_SliderGrab]            = ImVec4(0.15f, 0.39f, 0.92f, 1.00f);
+        colors[ImGuiCol_SliderGrabActive]      = ImVec4(0.11f, 0.31f, 0.82f, 1.00f);
+        colors[ImGuiCol_Button]                = ImVec4(0.90f, 0.93f, 0.97f, 1.00f);
+        colors[ImGuiCol_ButtonHovered]         = ImVec4(0.83f, 0.88f, 0.96f, 1.00f);
+        colors[ImGuiCol_ButtonActive]          = ImVec4(0.76f, 0.83f, 0.94f, 1.00f);
+        colors[ImGuiCol_Header]                = ImVec4(0.86f, 0.91f, 0.98f, 1.00f);
+        colors[ImGuiCol_HeaderHovered]         = ImVec4(0.78f, 0.86f, 0.97f, 1.00f);
+        colors[ImGuiCol_HeaderActive]          = ImVec4(0.70f, 0.81f, 0.96f, 1.00f);
+        colors[ImGuiCol_Separator]             = ImVec4(0.85f, 0.88f, 0.93f, 1.00f);
+        colors[ImGuiCol_Tab]                   = ImVec4(0.91f, 0.93f, 0.97f, 1.00f);
+        colors[ImGuiCol_TabHovered]            = ImVec4(0.82f, 0.88f, 0.97f, 1.00f);
+        colors[ImGuiCol_TabActive]             = ImVec4(1.00f, 1.00f, 1.00f, 1.00f);
+        colors[ImGuiCol_TabUnfocused]          = ImVec4(0.91f, 0.93f, 0.97f, 1.00f);
+        colors[ImGuiCol_TabUnfocusedActive]    = ImVec4(0.96f, 0.97f, 0.99f, 1.00f);
+        colors[ImGuiCol_PlotHistogram]         = ImVec4(0.10f, 0.68f, 0.38f, 1.00f);
+        colors[ImGuiCol_PlotHistogramHovered]  = ImVec4(0.14f, 0.78f, 0.45f, 1.00f);
+        sync_dwm_titlebar_theme(g_hWnd, false);
+    } else if (g_uiTheme == 1) {
+        colors[ImGuiCol_Text]                  = ImVec4(0.95f, 0.94f, 0.99f, 1.00f);
+        colors[ImGuiCol_TextDisabled]          = ImVec4(0.58f, 0.56f, 0.70f, 1.00f);
+        colors[ImGuiCol_WindowBg]              = ImVec4(0.06f, 0.05f, 0.11f, 1.00f);
+        colors[ImGuiCol_ChildBg]               = ImVec4(0.09f, 0.08f, 0.16f, 1.00f);
+        colors[ImGuiCol_PopupBg]               = ImVec4(0.10f, 0.09f, 0.18f, 0.98f);
+        colors[ImGuiCol_Border]                = ImVec4(0.22f, 0.19f, 0.34f, 0.95f);
+        colors[ImGuiCol_BorderShadow]          = ImVec4(0.00f, 0.00f, 0.00f, 0.00f);
+        colors[ImGuiCol_FrameBg]               = ImVec4(0.14f, 0.12f, 0.23f, 1.00f);
+        colors[ImGuiCol_FrameBgHovered]        = ImVec4(0.19f, 0.16f, 0.31f, 1.00f);
+        colors[ImGuiCol_FrameBgActive]         = ImVec4(0.25f, 0.21f, 0.40f, 1.00f);
+        colors[ImGuiCol_TitleBg]               = ImVec4(0.07f, 0.06f, 0.13f, 1.00f);
+        colors[ImGuiCol_TitleBgActive]         = ImVec4(0.11f, 0.09f, 0.20f, 1.00f);
+        colors[ImGuiCol_TitleBgCollapsed]      = ImVec4(0.07f, 0.06f, 0.13f, 1.00f);
+        colors[ImGuiCol_MenuBarBg]             = ImVec4(0.09f, 0.08f, 0.16f, 1.00f);
+        colors[ImGuiCol_ScrollbarBg]           = ImVec4(0.07f, 0.06f, 0.12f, 0.60f);
+        colors[ImGuiCol_ScrollbarGrab]         = ImVec4(0.26f, 0.22f, 0.39f, 1.00f);
+        colors[ImGuiCol_ScrollbarGrabHovered]  = ImVec4(0.35f, 0.29f, 0.52f, 1.00f);
+        colors[ImGuiCol_ScrollbarGrabActive]   = ImVec4(0.45f, 0.37f, 0.66f, 1.00f);
+        colors[ImGuiCol_CheckMark]             = ImVec4(0.68f, 0.42f, 1.00f, 1.00f);
+        colors[ImGuiCol_SliderGrab]            = ImVec4(0.66f, 0.38f, 0.98f, 1.00f);
+        colors[ImGuiCol_SliderGrabActive]      = ImVec4(0.78f, 0.54f, 1.00f, 1.00f);
+        colors[ImGuiCol_Button]                = ImVec4(0.16f, 0.14f, 0.27f, 1.00f);
+        colors[ImGuiCol_ButtonHovered]         = ImVec4(0.23f, 0.19f, 0.38f, 1.00f);
+        colors[ImGuiCol_ButtonActive]          = ImVec4(0.29f, 0.24f, 0.48f, 1.00f);
+        colors[ImGuiCol_Header]                = ImVec4(0.19f, 0.16f, 0.32f, 1.00f);
+        colors[ImGuiCol_HeaderHovered]         = ImVec4(0.26f, 0.22f, 0.43f, 1.00f);
+        colors[ImGuiCol_HeaderActive]          = ImVec4(0.32f, 0.27f, 0.52f, 1.00f);
+        colors[ImGuiCol_Separator]             = ImVec4(0.22f, 0.19f, 0.34f, 0.90f);
+        colors[ImGuiCol_Tab]                   = ImVec4(0.09f, 0.08f, 0.16f, 1.00f);
+        colors[ImGuiCol_TabHovered]            = ImVec4(0.20f, 0.16f, 0.34f, 1.00f);
+        colors[ImGuiCol_TabActive]             = ImVec4(0.18f, 0.15f, 0.31f, 1.00f);
+        colors[ImGuiCol_TabUnfocused]          = ImVec4(0.08f, 0.07f, 0.14f, 1.00f);
+        colors[ImGuiCol_TabUnfocusedActive]    = ImVec4(0.13f, 0.11f, 0.23f, 1.00f);
+        colors[ImGuiCol_PlotHistogram]         = ImVec4(0.22f, 0.84f, 0.56f, 1.00f);
+        colors[ImGuiCol_PlotHistogramHovered]  = ImVec4(0.30f, 0.92f, 0.64f, 1.00f);
+        sync_dwm_titlebar_theme(g_hWnd, true);
+    } else {
+        colors[ImGuiCol_Text]                  = ImVec4(0.94f, 0.96f, 0.99f, 1.00f);
+        colors[ImGuiCol_TextDisabled]          = ImVec4(0.55f, 0.61f, 0.70f, 1.00f);
+        colors[ImGuiCol_WindowBg]              = ImVec4(0.05f, 0.07f, 0.10f, 1.00f);
+        colors[ImGuiCol_ChildBg]               = ImVec4(0.08f, 0.11f, 0.15f, 1.00f);
+        colors[ImGuiCol_PopupBg]               = ImVec4(0.09f, 0.12f, 0.17f, 0.98f);
+        colors[ImGuiCol_Border]                = ImVec4(0.17f, 0.22f, 0.29f, 0.95f);
+        colors[ImGuiCol_BorderShadow]          = ImVec4(0.00f, 0.00f, 0.00f, 0.00f);
+        colors[ImGuiCol_FrameBg]               = ImVec4(0.12f, 0.16f, 0.22f, 1.00f);
+        colors[ImGuiCol_FrameBgHovered]        = ImVec4(0.16f, 0.21f, 0.29f, 1.00f);
+        colors[ImGuiCol_FrameBgActive]         = ImVec4(0.20f, 0.27f, 0.37f, 1.00f);
+        colors[ImGuiCol_TitleBg]               = ImVec4(0.06f, 0.08f, 0.11f, 1.00f);
+        colors[ImGuiCol_TitleBgActive]         = ImVec4(0.09f, 0.12f, 0.16f, 1.00f);
+        colors[ImGuiCol_TitleBgCollapsed]      = ImVec4(0.06f, 0.08f, 0.11f, 1.00f);
+        colors[ImGuiCol_MenuBarBg]             = ImVec4(0.08f, 0.10f, 0.14f, 1.00f);
+        colors[ImGuiCol_ScrollbarBg]           = ImVec4(0.06f, 0.08f, 0.11f, 0.60f);
+        colors[ImGuiCol_ScrollbarGrab]         = ImVec4(0.21f, 0.26f, 0.34f, 1.00f);
+        colors[ImGuiCol_ScrollbarGrabHovered]  = ImVec4(0.28f, 0.35f, 0.45f, 1.00f);
+        colors[ImGuiCol_ScrollbarGrabActive]   = ImVec4(0.35f, 0.43f, 0.55f, 1.00f);
+        colors[ImGuiCol_CheckMark]             = ImVec4(0.22f, 0.74f, 0.98f, 1.00f);
+        colors[ImGuiCol_SliderGrab]            = ImVec4(0.22f, 0.74f, 0.98f, 1.00f);
+        colors[ImGuiCol_SliderGrabActive]      = ImVec4(0.42f, 0.82f, 1.00f, 1.00f);
+        colors[ImGuiCol_Button]                = ImVec4(0.14f, 0.19f, 0.26f, 1.00f);
+        colors[ImGuiCol_ButtonHovered]         = ImVec4(0.19f, 0.26f, 0.35f, 1.00f);
+        colors[ImGuiCol_ButtonActive]          = ImVec4(0.24f, 0.32f, 0.44f, 1.00f);
+        colors[ImGuiCol_Header]                = ImVec4(0.15f, 0.21f, 0.29f, 1.00f);
+        colors[ImGuiCol_HeaderHovered]         = ImVec4(0.20f, 0.28f, 0.38f, 1.00f);
+        colors[ImGuiCol_HeaderActive]          = ImVec4(0.24f, 0.34f, 0.46f, 1.00f);
+        colors[ImGuiCol_Separator]             = ImVec4(0.17f, 0.22f, 0.29f, 0.90f);
+        colors[ImGuiCol_Tab]                   = ImVec4(0.08f, 0.11f, 0.15f, 1.00f);
+        colors[ImGuiCol_TabHovered]            = ImVec4(0.16f, 0.22f, 0.30f, 1.00f);
+        colors[ImGuiCol_TabActive]             = ImVec4(0.14f, 0.20f, 0.28f, 1.00f);
+        colors[ImGuiCol_TabUnfocused]          = ImVec4(0.07f, 0.09f, 0.13f, 1.00f);
+        colors[ImGuiCol_TabUnfocusedActive]    = ImVec4(0.11f, 0.15f, 0.21f, 1.00f);
+        colors[ImGuiCol_PlotHistogram]         = ImVec4(0.18f, 0.80f, 0.46f, 1.00f);
+        colors[ImGuiCol_PlotHistogramHovered]  = ImVec4(0.24f, 0.88f, 0.54f, 1.00f);
+        sync_dwm_titlebar_theme(g_hWnd, true);
+    }
+}
+
+static void setup_modern_dark_theme(void) {
+    apply_studio_theme(0);
 }
 
 bool imgui_window_create(int width, int height, const char* title) {
@@ -1197,7 +1308,22 @@ bool imgui_window_create(int width, int height, const char* title) {
     if (!font_loaded) {
         io.Fonts->AddFontDefault();
     } else {
-        // Merge Simplified Chinese (CJK) fallback font so Chinese UI renders seamlessly
+        const char* icon_paths[] = {
+            "C:\\Windows\\Fonts\\SegoeIcons.ttf",
+            "C:\\Windows\\Fonts\\segmdl2.ttf",
+        };
+        for (int i = 0; i < 2; i++) {
+            if (GetFileAttributesA(icon_paths[i]) != INVALID_FILE_ATTRIBUTES) {
+                ImFontConfig icon_cfg;
+                icon_cfg.MergeMode = true;
+                icon_cfg.GlyphMinAdvanceX = 16.0f;
+                icon_cfg.GlyphOffset = ImVec2(0.0f, 1.5f);
+                if (io.Fonts->AddFontFromFileTTF(icon_paths[i], 16.0f, &icon_cfg, NULL)) {
+                    g_hasIconFont = true;
+                    break;
+                }
+            }
+        }
         const char* cjk_paths[] = {
             "C:\\Windows\\Fonts\\msyh.ttc",
             "C:\\Windows\\Fonts\\msyh.ttf",
@@ -1362,22 +1488,25 @@ static void draw_telemetry_badge(const char* id, const char* label, const char* 
     ImGui::Dummy(ImVec2(width, height));
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->AddRectFilled(p0, p1, IM_COL32(18, 24, 33, 255), 7.0f);
-    dl->AddRect(p0, p1, IM_COL32(42, 52, 66, 230), 7.0f, 0, 1.0f);
+    ImU32 bg_col = ImGui::ColorConvertFloat4ToU32(ImGui::GetStyleColorVec4(ImGuiCol_FrameBg));
+    ImU32 bd_col = ImGui::ColorConvertFloat4ToU32(ImGui::GetStyleColorVec4(ImGuiCol_Border));
+    ImU32 lbl_col = ImGui::ColorConvertFloat4ToU32(ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+    dl->AddRectFilled(p0, p1, bg_col, 8.0f);
+    dl->AddRect(p0, p1, bd_col, 8.0f, 0, 1.0f);
 
     ImU32 acc_u32 = ImGui::ColorConvertFloat4ToU32(accent_col);
-    dl->AddRectFilled(ImVec2(p0.x + 2.0f, p0.y + 5.0f), ImVec2(p0.x + 5.5f, p1.y - 5.0f), acc_u32, 2.0f);
+    dl->AddRectFilled(ImVec2(p0.x + 3.0f, p0.y + 6.0f), ImVec2(p0.x + 6.5f, p1.y - 6.0f), acc_u32, 2.0f);
 
     ImVec2 lsz = ImGui::CalcTextSize(label);
     ImVec2 vsz = ImGui::CalcTextSize(value);
     if (lsz.x + vsz.x + 28.0f <= width && height < 44.0f) {
-        float tx = p0.x + 12.0f;
+        float tx = p0.x + 13.0f;
         float ty = p0.y + (height - vsz.y) * 0.5f;
-        dl->AddText(ImVec2(tx, ty), IM_COL32(145, 158, 178, 255), label);
+        dl->AddText(ImVec2(tx, ty), lbl_col, label);
         dl->AddText(ImVec2(tx + lsz.x + 6.0f, ty), acc_u32, value);
     } else {
-        dl->AddText(ImVec2(p0.x + 12.0f, p0.y + 5.0f), IM_COL32(145, 158, 178, 255), label);
-        dl->AddText(ImVec2(p0.x + 12.0f, p0.y + height - vsz.y - 5.0f), acc_u32, value);
+        dl->AddText(ImVec2(p0.x + 13.0f, p0.y + 5.0f), lbl_col, label);
+        dl->AddText(ImVec2(p0.x + 13.0f, p0.y + height - vsz.y - 5.0f), acc_u32, value);
     }
 
     ImGui::PopID();
@@ -1949,10 +2078,16 @@ void imgui_window_render_ui(UiState* state) {
     ImGui::SetNextWindowPos(ImVec2(0, 0));
     ImGui::SetNextWindowSize(ImVec2((float)win_w, (float)win_h));
 
-    // Dynamic Activity Logger state transitions
     if (!g_uiLogsInitialized) {
         g_uiLogsInitialized = true;
-        add_ui_log("LifeScreen v" LIFESCREEN_VERSION " initialized. Zero-Copy GPU Pipeline ready.", ImVec4(0.3f, 0.85f, 0.45f, 1.0f));
+        add_ui_log(tr(lang,
+            "LifeScreen v" LIFESCREEN_VERSION " initialized. Zero-Copy GPU Pipeline ready.",
+            "LifeScreen v" LIFESCREEN_VERSION " запущено. Zero-Copy GPU рушій готовий.",
+            "LifeScreen v" LIFESCREEN_VERSION " 已就绪，零拷贝 GPU 管线已启动。",
+            "LifeScreen v" LIFESCREEN_VERSION " initialisiert. Zero-Copy GPU Pipeline bereit.",
+            "LifeScreen v" LIFESCREEN_VERSION " initialisé. Pipeline GPU Zero-Copy prêt.",
+            "LifeScreen v" LIFESCREEN_VERSION " uruchomiony. Silnik Zero-Copy GPU gotowy."),
+            ImVec4(0.24f, 0.84f, 0.48f, 1.0f));
     }
 
     if (g_lastUiState != state->state) {
@@ -2010,11 +2145,11 @@ void imgui_window_render_ui(UiState* state) {
 
     ImGui::Begin("LifeScreenMainWindow", NULL, window_flags);
 
-    // Header Bar
     {
-        ImGui::TextColored(ImVec4(0.22f, 0.65f, 0.98f, 1.00f), "LifeScreen");
+        ImVec2 hdr_start = ImGui::GetCursorScreenPos();
+        ImGui::TextColored(g_uiTheme == 2 ? ImVec4(0.11f, 0.36f, 0.88f, 1.00f) : ImVec4(0.22f, 0.74f, 0.98f, 1.00f), "%s", ic("\xEE\x9F\x88", "LifeScreen"));
         ImGui::SameLine();
-        ImGui::TextColored(ImVec4(0.35f, 0.88f, 0.55f, 1.00f), "v" LIFESCREEN_VERSION);
+        ImGui::TextColored(ImVec4(0.20f, 0.82f, 0.50f, 1.00f), "v" LIFESCREEN_VERSION);
         ImGui::SameLine();
         ImGui::TextDisabled("%s", tr(lang,
             "| Zero-Copy GPU & Eco 1GB RAM Engine",
@@ -2026,24 +2161,53 @@ void imgui_window_render_ui(UiState* state) {
 
         const char* status_badge_text = is_recording
             ? (state->state == 3
-                ? tr(lang, "[PAUSED]", "[ПАУЗА]", "[已暂停]", "[PAUSIERT]", "[PAUSE]", "[PAUZA]")
-                : tr(lang, "[RECORDING]", "[ЗАПИС ТРИВАЄ]", "[正在录制]", "[AUFNAHME]", "[ENREGISTREMENT]", "[NAGRYWANIE]"))
-            : tr(lang, "[READY]", "[ГОТОВИЙ]", "[就绪]", "[BEREIT]", "[PRÊT]", "[GOTOWY]");
+                ? tr(lang, "PAUSED", "ПАУЗА", "已暂停", "PAUSIERT", "PAUSE", "PAUZA")
+                : tr(lang, "RECORDING", "ЗАПИС", "正在录制", "AUFNAHME", "ENREG.", "NAGRYWANIE"))
+            : tr(lang, "READY", "ГОТОВИЙ", "就绪", "BEREIT", "PRÊT", "GOTOWY");
         ImVec4 status_badge_col = is_recording
             ? (state->state == 3 ? ImVec4(0.96f, 0.70f, 0.15f, 1.0f) : ImVec4(0.96f, 0.25f, 0.30f, 1.0f))
-            : ImVec4(0.22f, 0.80f, 0.45f, 1.0f);
+            : ImVec4(0.16f, 0.78f, 0.44f, 1.0f);
+
+        const char* theme_names[3] = {
+            tr(lang, "Dark", "Темна", "深色", "Dunkel", "Sombre", "Ciemny"),
+            tr(lang, "Violet", "Фіолет", "紫夜", "Violett", "Violet", "Fiolet"),
+            tr(lang, "Light", "Світла", "浅色", "Hell", "Clair", "Jasny")
+        };
+        const char* theme_btn_lbl = ic("\xEE\x9E\x90", theme_names[g_uiTheme]);
+        ImVec2 theme_sz = ImGui::CalcTextSize(theme_btn_lbl);
+        float theme_btn_w = theme_sz.x + 20.0f;
 
         ImVec2 badge_size = ImGui::CalcTextSize(status_badge_text);
-        ImGui::SameLine((float)win_w - badge_size.x - 22.0f);
-        ImGui::TextColored(status_badge_col, "%s", status_badge_text);
+        float pill_w = badge_size.x + 34.0f;
+        float pill_h = 24.0f;
+        float right_x = (float)win_w - pill_w - theme_btn_w - 28.0f;
+        ImGui::SameLine(right_x);
+        if (ImGui::SmallButton(theme_btn_lbl)) {
+            apply_studio_theme((g_uiTheme + 1) % 3);
+        }
+        ImGui::SameLine();
+
+        ImVec2 pill_p0 = ImVec2((float)win_w - pill_w - 14.0f, hdr_start.y - 2.0f);
+        ImVec2 pill_p1 = ImVec2(pill_p0.x + pill_w, pill_p0.y + pill_h);
+        ImDrawList* hdl = ImGui::GetWindowDrawList();
+        ImU32 pill_bg = ImGui::ColorConvertFloat4ToU32(ImVec4(status_badge_col.x, status_badge_col.y, status_badge_col.z, 0.16f));
+        ImU32 pill_bd = ImGui::ColorConvertFloat4ToU32(ImVec4(status_badge_col.x, status_badge_col.y, status_badge_col.z, 0.65f));
+        hdl->AddRectFilled(pill_p0, pill_p1, pill_bg, pill_h * 0.5f);
+        hdl->AddRect(pill_p0, pill_p1, pill_bd, pill_h * 0.5f, 0, 1.2f);
+        float pulse = (is_recording && state->state == 2) ? (0.55f + 0.45f * sinf((float)ImGui::GetTime() * 5.0f)) : 1.0f;
+        ImVec2 dot_c = ImVec2(pill_p0.x + 12.0f, (pill_p0.y + pill_p1.y) * 0.5f);
+        if (is_recording && state->state == 2) {
+            hdl->AddCircleFilled(dot_c, 6.5f, ImGui::ColorConvertFloat4ToU32(ImVec4(status_badge_col.x, status_badge_col.y, status_badge_col.z, 0.25f * pulse)));
+        }
+        hdl->AddCircleFilled(dot_c, 4.0f, ImGui::ColorConvertFloat4ToU32(ImVec4(status_badge_col.x, status_badge_col.y, status_badge_col.z, pulse)));
+        hdl->AddText(ImVec2(pill_p0.x + 22.0f, pill_p0.y + (pill_h - badge_size.y) * 0.5f), ImGui::ColorConvertFloat4ToU32(status_badge_col), status_badge_text);
     }
 
     ImGui::Separator();
     ImGui::Spacing();
 
     if (ImGui::BeginTabBar("MainTabBar")) {
-        // TAB 1: MAIN RECORDER DASHBOARD
-        if (ImGui::BeginTabItem(tr(lang, "  Recorder  ", "  Головна  ", "  录制主页  ", "  Aufnahme  ", "  Enregistreur  ", "  Nagrywanie  "))) {
+        if (ImGui::BeginTabItem(ic("\xEE\x9F\x88", tr(lang, "Recorder", "Головна", "录制主页", "Aufnahme", "Enregistreur", "Nagrywanie")))) {
             ImGui::Spacing();
 
             float total_w = ImGui::GetContentRegionAvail().x;
@@ -2065,7 +2229,7 @@ void imgui_window_render_ui(UiState* state) {
 
             float col_w = (total_w - spacing_x) * 0.5f;
 
-            ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.08f, 0.11f, 0.14f, 1.00f));
+            ImGui::PushStyleColor(ImGuiCol_ChildBg, theme_card_bg());
             ImGui::BeginChild("SourceCard", ImVec2(col_w, h_row1), true);
             {
                 float s_inner_w = ImGui::GetContentRegionAvail().x;
@@ -2077,14 +2241,15 @@ void imgui_window_render_ui(UiState* state) {
                         "1. VIDEOQUELLE & BILDSCHIRM",
                         "1. SOURCE VIDÉO & ÉCRAN",
                         "1. ŹRÓDŁO WIDEO I EKRAN"));
-                float hdr_cam_btn_w = 96.0f;
+                float hdr_cam_btn_w = 114.0f;
                 ImGui::SameLine(s_inner_w - hdr_cam_btn_w + 14.0f);
                 if (state->camera_enabled) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.14f, 0.58f, 0.34f, 1.00f));
-                else ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.14f, 0.28f, 0.48f, 1.00f));
-                if (ImGui::Button(tr(lang, "Webcam##Hdr", "Вебкамера##Hdr", "摄像头##Hdr", "Webcam##Hdr", "Caméra##Hdr", "Kamera##Hdr"), ImVec2(hdr_cam_btn_w, 22))) {
+                else ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.14f, 0.34f, 0.58f, 1.00f));
+                ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.98f, 0.99f, 1.00f, 1.00f));
+                if (ImGui::Button(ic("\xEE\x9C\xA2", tr(lang, "Webcam##Hdr", "Камера##Hdr", "摄像头##Hdr", "Webcam##Hdr", "Caméra##Hdr", "Kamera##Hdr")), ImVec2(hdr_cam_btn_w, 24))) {
                     g_showCameraOverlayPopup = true;
                 }
-                ImGui::PopStyleColor();
+                ImGui::PopStyleColor(2);
                 ImGui::Spacing();
 
                 bool is_screen = (state->capture_type == 0);
@@ -2092,20 +2257,20 @@ void imgui_window_render_ui(UiState* state) {
                 bool is_game   = (state->capture_type == 2);
 
                 float btn_w = (s_inner_w - spacing_x * 2.0f) / 3.0f;
-                float btn_h = (h_row1 > 270.0f) ? 34.0f : 30.0f;
-                if (is_screen) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.14f, 0.50f, 0.92f, 1.00f));
-                if (ImGui::Button(tr(lang, "Screen", "Екран", "屏幕", "Bildschirm", "Écran", "Ekran"), ImVec2(btn_w, btn_h))) state->capture_type = 0;
-                if (is_screen) ImGui::PopStyleColor();
+                float btn_h = (h_row1 > 270.0f) ? 36.0f : 32.0f;
+                if (is_screen) { ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.14f, 0.50f, 0.92f, 1.00f)); ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1)); }
+                if (ImGui::Button(ic("\xEE\x9F\xB4", tr(lang, "Screen", "Екран", "屏幕", "Bildschirm", "Écran", "Ekran")), ImVec2(btn_w, btn_h))) state->capture_type = 0;
+                if (is_screen) ImGui::PopStyleColor(2);
 
                 ImGui::SameLine();
-                if (is_window) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.14f, 0.50f, 0.92f, 1.00f));
-                if (ImGui::Button(tr(lang, "Window", "Вікно", "窗口", "Fenster", "Fenêtre", "Okno"), ImVec2(btn_w, btn_h))) state->capture_type = 1;
-                if (is_window) ImGui::PopStyleColor();
+                if (is_window) { ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.14f, 0.50f, 0.92f, 1.00f)); ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1)); }
+                if (ImGui::Button(ic("\xEE\x9C\xB7", tr(lang, "Window", "Вікно", "窗口", "Fenster", "Fenêtre", "Okno")), ImVec2(btn_w, btn_h))) state->capture_type = 1;
+                if (is_window) ImGui::PopStyleColor(2);
 
                 ImGui::SameLine();
-                if (is_game) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.14f, 0.50f, 0.92f, 1.00f));
-                if (ImGui::Button(tr(lang, "Game", "Гра", "游戏", "Spiel", "Jeu", "Gra"), ImVec2(btn_w, btn_h))) state->capture_type = 2;
-                if (is_game) ImGui::PopStyleColor();
+                if (is_game) { ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.14f, 0.50f, 0.92f, 1.00f)); ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1)); }
+                if (ImGui::Button(ic("\xEE\x9F\xBC", tr(lang, "Game", "Гра", "游戏", "Spiel", "Jeu", "Gra")), ImVec2(btn_w, btn_h))) state->capture_type = 2;
+                if (is_game) ImGui::PopStyleColor(2);
 
                 ImGui::Spacing();
 
@@ -2113,7 +2278,8 @@ void imgui_window_render_ui(UiState* state) {
                 if (state->capture_type == 0) {
                     ImGui::TextDisabled("%s", tr(lang, "Display / Monitor:", "Монітор / Дисплей:", "显示器 / 屏幕:", "Monitor / Anzeige:", "Moniteur / Écran :", "Monitor / Wyświetlacz:"));
                     const char* current_mon = (state->monitor_count > 0 && state->selected_monitor < state->monitor_count)
-                        ? state->monitor_names[state->selected_monitor] : "Default Display";
+                        ? state->monitor_names[state->selected_monitor]
+                        : tr(lang, "Default Display", "Основний екран", "默认显示器", "Standardanzeige", "Écran par défaut", "Domyślny ekran");
                     ImGui::SetNextItemWidth(s_inner_w);
                     if (ImGui::BeginCombo("##MonitorSelect", current_mon)) {
                         for (int i = 0; i < state->monitor_count; i++) {
@@ -2208,7 +2374,7 @@ void imgui_window_render_ui(UiState* state) {
                     ? enc_names[state->encoder_choice] : "Auto";
                 char engine_pill[96];
                 snprintf(engine_pill, sizeof(engine_pill), "%s  |  %s", cap_engine, active_enc);
-                ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.06f, 0.08f, 0.10f, 1.00f));
+                ImGui::PushStyleColor(ImGuiCol_ChildBg, ImGui::GetStyleColorVec4(ImGuiCol_FrameBg));
                 ImGui::BeginChild("##EnginePill", ImVec2(s_inner_w, 26.0f), true, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
                 ImVec2 esz = ImGui::CalcTextSize(engine_pill);
                 ImGui::SetCursorPosY((26.0f - esz.y) * 0.5f);
@@ -2227,12 +2393,12 @@ void imgui_window_render_ui(UiState* state) {
             }
             update_mic_test_state(g_micTestActive && !is_recording, state);
 
-            ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.08f, 0.11f, 0.14f, 1.00f));
+            ImGui::PushStyleColor(ImGuiCol_ChildBg, theme_card_bg());
             ImGui::BeginChild("AudioCard", ImVec2(col_w, h_row1), true);
             {
                 float inner_w = ImGui::GetContentRegionAvail().x;
-                float hdr_btn1_w = 96.0f;
-                float hdr_btn2_w = 88.0f;
+                float hdr_btn1_w = 112.0f;
+                float hdr_btn2_w = 96.0f;
 
                 ImGui::TextColored(ImVec4(0.24f, 0.66f, 1.00f, 1.00f), "%s",
                     tr(lang,
@@ -2243,13 +2409,14 @@ void imgui_window_render_ui(UiState* state) {
                         "2. AUDIO & MICRO",
                         "2. AUDIO I MIKRO"));
                 ImGui::SameLine(inner_w - hdr_btn1_w - hdr_btn2_w - spacing_x + 14.0f);
-                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.14f, 0.28f, 0.48f, 1.00f));
-                if (ImGui::Button(tr(lang, "Filters DSP##Hdr", "Фільтри DSP##Hdr", "DSP 滤镜##Hdr", "DSP-Filter##Hdr", "Filtres DSP##Hdr", "Filtry DSP##Hdr"), ImVec2(hdr_btn1_w, 22))) {
+                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.14f, 0.34f, 0.58f, 1.00f));
+                ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.98f, 0.99f, 1.00f, 1.00f));
+                if (ImGui::Button(ic("\xEE\xA7\xA9", tr(lang, "Filters##Hdr", "Фільтри##Hdr", "滤镜##Hdr", "Filter##Hdr", "Filtres##Hdr", "Filtry##Hdr")), ImVec2(hdr_btn1_w, 24))) {
                     g_showAudioFiltersPopup = true;
                 }
-                ImGui::PopStyleColor();
+                ImGui::PopStyleColor(2);
                 ImGui::SameLine();
-                if (ImGui::Button(tr(lang, "App Mixer##Hdr", "Програми##Hdr", "应用音量##Hdr", "App-Mixer##Hdr", "Mixeur##Hdr", "Aplikacje##Hdr"), ImVec2(hdr_btn2_w, 22))) {
+                if (ImGui::Button(ic("\xEE\x9D\xA7", tr(lang, "Mixer##Hdr", "Мікшер##Hdr", "音量##Hdr", "Mixer##Hdr", "Mixeur##Hdr", "Mikser##Hdr")), ImVec2(hdr_btn2_w, 24))) {
                     g_showAppMixerPopup = true;
                 }
 
@@ -2266,7 +2433,8 @@ void imgui_window_render_ui(UiState* state) {
                 if (avail1 < 90.0f) avail1 = 90.0f;
                 ImGui::SetNextItemWidth(avail1);
                 const char* cur_out = (state->audio_output_count > 0 && state->selected_audio_output < state->audio_output_count)
-                    ? state->audio_output_names[state->selected_audio_output] : "Default Device";
+                    ? state->audio_output_names[state->selected_audio_output]
+                    : tr(lang, "Default Device", "Пристрій за замовчуванням", "默认设备", "Standardgerät", "Périphérique par défaut", "Urządzenie domyślne");
                 if (ImGui::BeginCombo("##AudioOutDev", cur_out)) {
                     for (int i = 0; i < state->audio_output_count; i++) {
                         bool is_sel = (state->selected_audio_output == i);
@@ -2308,7 +2476,8 @@ void imgui_window_render_ui(UiState* state) {
                 if (avail2 < 90.0f) avail2 = 90.0f;
                 ImGui::SetNextItemWidth(avail2);
                 const char* cur_in = (state->audio_input_count > 0 && state->selected_audio_input < state->audio_input_count)
-                    ? state->audio_input_names[state->selected_audio_input] : "Default Microphone";
+                    ? state->audio_input_names[state->selected_audio_input]
+                    : tr(lang, "Default Microphone", "Мікрофон за замовчуванням", "默认麦克风", "Standardmikrofon", "Microphone par défaut", "Domyślny mikrofon");
                 if (ImGui::BeginCombo("##AudioInDev", cur_in)) {
                     for (int i = 0; i < state->audio_input_count; i++) {
                         bool is_sel = (state->selected_audio_input == i);
@@ -2520,7 +2689,7 @@ void imgui_window_render_ui(UiState* state) {
 
             ImGui::Spacing();
 
-            ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.08f, 0.11f, 0.14f, 1.00f));
+            ImGui::PushStyleColor(ImGuiCol_ChildBg, theme_card_bg());
             ImGui::BeginChild("QuickSettingsCard", ImVec2(total_w, h_row2), true);
             {
                 ImGui::TextColored(ImVec4(0.24f, 0.66f, 1.00f, 1.00f), "%s",
@@ -2576,16 +2745,17 @@ void imgui_window_render_ui(UiState* state) {
                     state->action_settings_changed = true;
                 }
                 ImGui::SameLine();
-                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.14f, 0.48f, 0.30f, 1.0f));
-                ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.18f, 0.60f, 0.38f, 1.0f));
-                if (ImGui::Button("Eco 30", ImVec2(eco_w, 24))) {
+                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.12f, 0.52f, 0.32f, 1.0f));
+                ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.16f, 0.64f, 0.40f, 1.0f));
+                ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
+                if (ImGui::Button(ic("\xEE\xA5\x85", tr(lang, "Eco 30", "Еко 30", "省电 30", "Öko 30", "Éco 30", "Eko 30")), ImVec2(eco_w, 26))) {
                     state->target_fps = (30 <= max_hz) ? 30 : max_hz;
                     state->encoder_preset = 0;
                     state->rate_control = 2;
                     state->quality_cqp = 23;
                     state->action_settings_changed = true;
                 }
-                ImGui::PopStyleColor(2);
+                ImGui::PopStyleColor(3);
 
                 ImGui::Spacing();
 
@@ -2601,13 +2771,13 @@ void imgui_window_render_ui(UiState* state) {
                 ImGui::SetNextItemWidth(input_w);
                 ImGui::InputText("##QuickOutputDir", state->output_dir, sizeof(state->output_dir));
                 ImGui::SameLine();
-                if (ImGui::Button(tr(lang, "Browse...", "Огляд...", "浏览...", "Durchs...", "Parcourir...", "Przeglądaj..."), ImVec2(btn1_w, 26))) {
+                if (ImGui::Button(ic("\xEE\xA2\xB7", tr(lang, "Browse...", "Огляд...", "浏览...", "Durchs...", "Parcourir...", "Przeglądaj...")), ImVec2(btn1_w + 14.0f, 26))) {
                     if (pick_folder_dialog(state->output_dir, sizeof(state->output_dir), g_hWnd)) {
                         state->action_settings_changed = true;
                     }
                 }
                 ImGui::SameLine();
-                if (ImGui::Button(tr(lang, "Open", "Відкрити", "打开", "Öffnen", "Ouvrir", "Otwórz"), ImVec2(btn2_w, 26))) {
+                if (ImGui::Button(ic("\xEE\xA2\xB7", tr(lang, "Open", "Відкрити", "打开", "Öffnen", "Ouvrir", "Otwórz")), ImVec2(btn2_w + 10.0f, 26))) {
                     state->action_open_folder_requested = true;
                 }
             }
@@ -2616,7 +2786,7 @@ void imgui_window_render_ui(UiState* state) {
 
             ImGui::Spacing();
 
-            ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.07f, 0.09f, 0.12f, 1.00f));
+            ImGui::PushStyleColor(ImGuiCol_ChildBg, theme_card_bg());
             ImGui::BeginChild("ActionCard", ImVec2(total_w, h_row3), true, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
             {
                 float a_inner_w = ImGui::GetContentRegionAvail().x;
@@ -2626,42 +2796,45 @@ void imgui_window_render_ui(UiState* state) {
                     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.86f, 0.16f, 0.25f, 1.00f));
                     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.95f, 0.24f, 0.33f, 1.00f));
                     ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.72f, 0.12f, 0.20f, 1.00f));
+                    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.00f, 1.00f, 1.00f, 1.00f));
                     if (ImGui::Button(
-                        tr(lang,
+                        ic("\xEE\x9F\x88", tr(lang,
                             "START RECORDING (F9)",
                             "ПОЧАТИ ЗАПИС (F9)",
                             "开始录制 (F9)",
                             "AUFNAHME STARTEN (F9)",
                             "DÉMARRER L'ENREGISTREMENT (F9)",
-                            "ROZPOCZNIJ NAGRYWANIE (F9)"),
+                            "ROZPOCZNIJ NAGRYWANIE (F9)")),
                         ImVec2(420, btn_h))) {
                         state->action_start_requested = true;
                     }
-                    ImGui::PopStyleColor(3);
+                    ImGui::PopStyleColor(4);
                 } else {
                     ImGui::SetCursorPosX((total_w - 470.0f) * 0.5f);
-                    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.22f, 0.24f, 0.29f, 1.00f));
-                    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.28f, 0.31f, 0.38f, 1.00f));
-                    ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.18f, 0.20f, 0.24f, 1.00f));
+                    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.82f, 0.20f, 0.26f, 1.00f));
+                    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.92f, 0.28f, 0.34f, 1.00f));
+                    ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.68f, 0.14f, 0.20f, 1.00f));
+                    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.00f, 1.00f, 1.00f, 1.00f));
                     if (ImGui::Button(
-                        tr(lang, "STOP (F9)", "ЗУПИНИТИ (F9)", "停止录制 (F9)", "STOPP (F9)", "ARRÊTER (F9)", "ZATRZYMAJ (F9)"),
+                        ic("\xEE\x9C\x9A", tr(lang, "STOP (F9)", "ЗУПИНИТИ (F9)", "停止录制 (F9)", "STOPP (F9)", "ARRÊTER (F9)", "ZATRZYMAJ (F9)")),
                         ImVec2(270, btn_h))) {
                         state->action_stop_requested = true;
                     }
-                    ImGui::PopStyleColor(3);
+                    ImGui::PopStyleColor(4);
 
                     ImGui::SameLine();
                     bool is_paused = (state->state == 3);
-                    ImGui::PushStyleColor(ImGuiCol_Button, is_paused ? ImVec4(0.16f, 0.62f, 0.35f, 1.0f) : ImVec4(0.22f, 0.26f, 0.34f, 1.0f));
-                    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, is_paused ? ImVec4(0.20f, 0.70f, 0.40f, 1.0f) : ImVec4(0.28f, 0.32f, 0.42f, 1.0f));
+                    ImGui::PushStyleColor(ImGuiCol_Button, is_paused ? ImVec4(0.14f, 0.62f, 0.36f, 1.0f) : ImVec4(0.22f, 0.32f, 0.48f, 1.0f));
+                    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, is_paused ? ImVec4(0.18f, 0.72f, 0.42f, 1.0f) : ImVec4(0.28f, 0.40f, 0.58f, 1.0f));
+                    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.00f, 1.00f, 1.00f, 1.00f));
                     if (ImGui::Button(
                         is_paused
-                            ? tr(lang, "RESUME", "ПРОДОВЖИТИ", "继续", "FORTSETZEN", "REPRENDRE", "WZNÓW")
-                            : tr(lang, "PAUSE", "ПАУЗА", "暂停", "PAUSE", "PAUSE", "PAUZA"),
+                            ? ic("\xEE\x9D\xA8", tr(lang, "RESUME", "ПРОДОВЖИТИ", "继续", "FORTSETZEN", "REPRENDRE", "WZNÓW"))
+                            : ic("\xEE\x9D\xA9", tr(lang, "PAUSE", "ПАУЗА", "暂停", "PAUSE", "PAUSE", "PAUZA")),
                         ImVec2(190, btn_h))) {
                         state->action_pause_toggle_requested = true;
                     }
-                    ImGui::PopStyleColor(2);
+                    ImGui::PopStyleColor(3);
                 }
 
                 ImGui::Spacing();
@@ -2707,11 +2880,10 @@ void imgui_window_render_ui(UiState* state) {
             ImGui::EndTabItem();
         }
 
-        // TAB 2: ON-DEMAND LIVE PREVIEW (Zero RAM/VRAM when tab is closed)
-        if (ImGui::BeginTabItem(tr(lang, "  Live Preview  ", "  Перегляд (Live)  ", "  实时预览 (Live)  ", "  Live-Vorschau  ", "  Aperçu (Live)  ", "  Podgląd (Live)  "))) {
+        if (ImGui::BeginTabItem(ic("\xEE\x9E\x8B", tr(lang, "Live Preview", "Перегляд (Live)", "实时预览 (Live)", "Live-Vorschau", "Aperçu (Live)", "Podgląd (Live)")))) {
             preview_tab_active = true;
             ImGui::Spacing();
-            ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.12f, 0.13f, 0.16f, 1.00f));
+            ImGui::PushStyleColor(ImGuiCol_ChildBg, theme_card_bg());
             ImGui::BeginChild("LivePreviewCard", ImVec2(0, 0), true, ImGuiWindowFlags_NoScrollbar);
             {
                 ImGui::TextColored(ImVec4(0.25f, 0.75f, 1.0f, 1.0f), "%s",
@@ -2922,15 +3094,13 @@ void imgui_window_render_ui(UiState* state) {
             ImGui::EndTabItem();
         }
 
-        // TAB 3: SETTINGS (Dynamic Hardware Encoders & Audio & Hotkeys & Language)
-        if (ImGui::BeginTabItem(tr(lang, "  Settings  ", "  Налаштування  ", "  设置  ", "  Einstellungen  ", "  Paramètres  ", "  Ustawienia  "))) {
+        if (ImGui::BeginTabItem(ic("\xEE\x9C\x93", tr(lang, "Settings", "Налаштування", "设置", "Einstellungen", "Paramètres", "Ustawienia")))) {
             ImGui::Spacing();
 
             if (ImGui::BeginTabBar("SettingsSubTabs")) {
-                // SUB-TAB 1: Video & Hardware Encoders
-                if (ImGui::BeginTabItem(tr(lang, "Video & Encoder", "Відео та Енкодер", "视频与编码器", "Video & Encoder", "Vidéo & Encodeur", "Wideo i Enkoder"))) {
+                if (ImGui::BeginTabItem(ic("\xEE\x9F\x88", tr(lang, "Video & Encoder", "Відео та Енкодер", "视频与编码器", "Video & Encoder", "Vidéo & Encodeur", "Wideo i Enkoder")))) {
                     ImGui::Spacing();
-                    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.13f, 0.14f, 0.17f, 1.00f));
+                    ImGui::PushStyleColor(ImGuiCol_ChildBg, theme_card_bg());
                     ImGui::BeginChild("VideoSettingsCard", ImVec2(0, 0), true);
                     {
                         ImGui::TextColored(ImVec4(0.80f, 0.85f, 0.95f, 1.00f), "%s",
@@ -3305,7 +3475,7 @@ void imgui_window_render_ui(UiState* state) {
                                 ImGui::SameLine();
                                 if (ImGui::SmallButton("18M (1080p 60fps)")) { state->target_bitrate_kbps = 18000; state->action_settings_changed = true; }
                                 ImGui::SameLine();
-                                if (ImGui::SmallButton("30M (High)")) { state->target_bitrate_kbps = 30000; state->action_settings_changed = true; }
+                                if (ImGui::SmallButton(tr(lang, "30M (High)", "30M (Висока)", "30M (高画质)", "30M (Hoch)", "30M (Élevé)", "30M (Wysoka)"))) { state->target_bitrate_kbps = 30000; state->action_settings_changed = true; }
                             } else {
                                 if (state->quality_cqp < 10 || state->quality_cqp > 40) state->quality_cqp = 20;
                                 if (ImGui::SliderInt(
@@ -3407,10 +3577,9 @@ tr(lang, "MOV (*.mov - Video Editing / QuickTime)", "MOV (*.mov - Монтаж �
                     ImGui::EndTabItem();
                 }
 
-                // SUB-TAB 2: Audio Configuration
-                if (ImGui::BeginTabItem(tr(lang, "Audio", "Аудіо", "音频", "Audio", "Audio", "Dźwięk"))) {
+                if (ImGui::BeginTabItem(ic("\xEE\x9D\xA7", tr(lang, "Audio", "Аудіо", "音频", "Audio", "Audio", "Dźwięk")))) {
                     ImGui::Spacing();
-                    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.13f, 0.14f, 0.17f, 1.00f));
+                    ImGui::PushStyleColor(ImGuiCol_ChildBg, theme_card_bg());
                     ImGui::BeginChild("AudioSettingsCard", ImVec2(0, 0), true);
                     {
                         ImGui::TextColored(ImVec4(0.80f, 0.85f, 0.95f, 1.00f), "%s",
@@ -3835,9 +4004,9 @@ tr(lang, "MOV (*.mov - Video Editing / QuickTime)", "MOV (*.mov - Монтаж �
                     ImGui::EndTabItem();
                 }
 
-                if (ImGui::BeginTabItem(tr(lang, "Camera & Overlay", "Вебкамера та Оверлей", "摄像头与画中画", "Kamera & Overlay", "Caméra & Incrustation", "Kamera i Nakładka"))) {
+                if (ImGui::BeginTabItem(ic("\xEE\x9C\xA2", tr(lang, "Camera & Overlay", "Вебкамера та Оверлей", "摄像头与画中画", "Kamera & Overlay", "Caméra & Incrustation", "Kamera i Nakładka")))) {
                     ImGui::Spacing();
-                    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.13f, 0.14f, 0.17f, 1.00f));
+                    ImGui::PushStyleColor(ImGuiCol_ChildBg, theme_card_bg());
                     ImGui::BeginChild("CameraSettingsCard", ImVec2(0, 0), true);
                     render_camera_controls(state, lang);
                     ImGui::EndChild();
@@ -3845,9 +4014,9 @@ tr(lang, "MOV (*.mov - Video Editing / QuickTime)", "MOV (*.mov - Монтаж �
                     ImGui::EndTabItem();
                 }
 
-                if (ImGui::BeginTabItem(tr(lang, "Hotkeys & Overlay", "Гарячі клавіші та Оверлей", "快捷键与悬浮窗", "Hotkeys & Overlay", "Raccourcis & Overlay", "Skróty i Nakładka"))) {
+                if (ImGui::BeginTabItem(ic("\xEE\x9D\x8C", tr(lang, "Hotkeys & Overlay", "Гарячі клавіші та Оверлей", "快捷键与悬浮窗", "Hotkeys & Overlay", "Raccourcis & Overlay", "Skróty i Nakładka")))) {
                     ImGui::Spacing();
-                    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.13f, 0.14f, 0.17f, 1.00f));
+                    ImGui::PushStyleColor(ImGuiCol_ChildBg, theme_card_bg());
                     ImGui::BeginChild("HotkeysSettingsCard", ImVec2(0, 0), true);
                     {
                         ImGui::TextColored(ImVec4(0.80f, 0.85f, 0.95f, 1.00f), "%s",
@@ -3910,10 +4079,9 @@ tr(lang, "MOV (*.mov - Video Editing / QuickTime)", "MOV (*.mov - Монтаж �
                     ImGui::EndTabItem();
                 }
 
-                // SUB-TAB 4: Language & Version
-                if (ImGui::BeginTabItem(tr(lang, "Language", "Мова", "语言", "Sprache", "Langue", "Język"))) {
+                if (ImGui::BeginTabItem(ic("\xEE\x9D\xB4", tr(lang, "Language", "Мова", "语言", "Sprache", "Langue", "Język")))) {
                     ImGui::Spacing();
-                    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.13f, 0.14f, 0.17f, 1.00f));
+                    ImGui::PushStyleColor(ImGuiCol_ChildBg, theme_card_bg());
                     ImGui::BeginChild("LangSettingsCard", ImVec2(0, 380), true);
                     {
                         ImGui::TextColored(ImVec4(0.80f, 0.85f, 0.95f, 1.00f), "%s",

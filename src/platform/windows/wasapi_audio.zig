@@ -418,6 +418,7 @@ pub const WasapiCapture = struct {
     is_float: bool,
     volume: f32 = 1.0,
     muted: bool = false,
+    device_lost: bool = false,
 
     pub fn initEndpoint(data_flow: u32, device_index: ?u32) !WasapiCapture {
         _ = CoInitializeEx(null, 0); // COINIT_MULTITHREADED
@@ -514,8 +515,17 @@ pub const WasapiCapture = struct {
     /// GUARANTEED to output interleaved stereo (2 floats per frame) regardless of whether
     /// the source is mono, stereo, or multi-channel. Returns number of float samples written (frames * 2).
     pub fn readSamples(self: *WasapiCapture, out_samples: []f32, peak_out: *f32) u32 {
+        if (self.device_lost) return 0;
         var packet_size: u32 = 0;
-        if (self.capture_client.vtable.GetNextPacketSize(self.capture_client, &packet_size) != S_OK or packet_size == 0) {
+        const hr_next = self.capture_client.vtable.GetNextPacketSize(self.capture_client, &packet_size);
+        if (hr_next != S_OK) {
+            const u_hr: u32 = @bitCast(hr_next);
+            if (u_hr == 0x88890004 or u_hr == 0x88890010) {
+                self.device_lost = true;
+            }
+            return 0;
+        }
+        if (packet_size == 0) {
             return 0;
         }
 
@@ -537,7 +547,14 @@ pub const WasapiCapture = struct {
                 null,
             );
 
-            if (hr != S_OK or num_frames == 0 or data_ptr == null) break;
+            if (hr != S_OK) {
+                const u_hr: u32 = @bitCast(hr);
+                if (u_hr == 0x88890004 or u_hr == 0x88890010) {
+                    self.device_lost = true;
+                }
+                break;
+            }
+            if (num_frames == 0 or data_ptr == null) break;
 
             const is_silent = (flags & 0x1) != 0 or self.muted;
             const vol = if (is_silent) 0.0 else self.volume;

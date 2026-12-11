@@ -348,6 +348,12 @@ pub extern "dxgi" fn CreateDXGIFactory1(riid: *const std.os.windows.GUID, ppFact
 pub extern "user32" fn OpenInputDesktop(dwFlags: u32, fInherit: i32, dwDesiredAccess: u32) callconv(.winapi) ?*anyopaque;
 pub extern "user32" fn SetThreadDesktop(hDesktop: ?*anyopaque) callconv(.winapi) i32;
 pub extern "user32" fn CloseDesktop(hDesktop: ?*anyopaque) callconv(.winapi) i32;
+extern "kernel32" fn GetTickCount() callconv(.winapi) u32;
+
+const DXGI_ERROR_ACCESS_LOST: HRESULT = @bitCast(@as(u32, 0x887A0026));
+const DXGI_ERROR_INVALID_CALL: HRESULT = @bitCast(@as(u32, 0x887A0001));
+const DXGI_ERROR_DEVICE_REMOVED: HRESULT = @bitCast(@as(u32, 0x887A0005));
+const DXGI_ERROR_DEVICE_RESET: HRESULT = @bitCast(@as(u32, 0x887A0007));
 
 fn getAdapterName(adapter: *IDXGIAdapter1, buf: *[128]u8) []const u8 {
     var desc: DXGI_ADAPTER_DESC1 = undefined;
@@ -363,7 +369,7 @@ fn getAdapterName(adapter: *IDXGIAdapter1, buf: *[128]u8) []const u8 {
 
 pub const DxgiCapture = struct {
     d3d: d3d11.D3D11Context,
-    duplication: *IDXGIOutputDuplication,
+    duplication: ?*IDXGIOutputDuplication,
     dest_textures: [6]*d3d11.ID3D11Texture2D,
     tex_index: usize = 0,
     desktop_handle: ?*anyopaque = null,
@@ -373,6 +379,7 @@ pub const DxgiCapture = struct {
     offset_x: i32 = 0,
     offset_y: i32 = 0,
     capture_cursor: bool = true,
+    last_recreate_ms: u32 = 0,
     frame_count: u64 = 0,
 
     pub fn init(monitor_index: u32, capture_cursor: bool) !DxgiCapture {
@@ -551,15 +558,136 @@ pub const DxgiCapture = struct {
         _ = DrawIconEx(hdc, cursor_x, cursor_y, ci.hCursor, 0, 0, 0, null, 0x0003); // DI_NORMAL
     }
 
-    /// Acquires next desktop frame directly into GPU texture with Zero-Copy.
-    /// Returns null on timeout (screen hasn't changed), or VideoFrame with gpu_texture_ptr.
+    fn recreateDuplication(self: *DxgiCapture) bool {
+        const now_ms = GetTickCount();
+        if (self.last_recreate_ms != 0 and now_ms -% self.last_recreate_ms < 500) {
+            return false;
+        }
+        self.last_recreate_ms = now_ms;
+
+        if (self.duplication) |dup| {
+            _ = dup.release();
+            self.duplication = null;
+        }
+
+        const new_desk = OpenInputDesktop(0, 0, 0x01FF);
+        if (new_desk) |desk| {
+            _ = SetThreadDesktop(desk);
+            if (self.desktop_handle) |old_desk| {
+                _ = CloseDesktop(old_desk);
+            }
+            self.desktop_handle = desk;
+        }
+
+        var factory: ?*IDXGIFactory1 = null;
+        if (CreateDXGIFactory1(&IID_IDXGIFactory1, &factory) != S_OK or factory == null) {
+            return false;
+        }
+        defer _ = factory.?.release();
+
+        var global_mon_idx: u32 = 0;
+        var a_idx: u32 = 0;
+        var curr_adapter: ?*IDXGIAdapter1 = null;
+        while (factory.?.vtable.EnumAdapters1(factory.?, a_idx, &curr_adapter) == S_OK) : (a_idx += 1) {
+            defer {
+                if (curr_adapter) |a| _ = a.release();
+                curr_adapter = null;
+            }
+            const adapter = curr_adapter.?;
+            var o_idx: u32 = 0;
+            var curr_output: ?*IDXGIOutput = null;
+            while (adapter.vtable.EnumOutputs(adapter, o_idx, &curr_output) == S_OK) : (o_idx += 1) {
+                defer {
+                    if (curr_output) |o| _ = o.release();
+                    curr_output = null;
+                }
+                if (global_mon_idx != self.monitor_index) {
+                    global_mon_idx += 1;
+                    continue;
+                }
+                const output = curr_output.?;
+                var desc: DXGI_OUTPUT_DESC = undefined;
+                _ = output.vtable.GetDesc(output, &desc);
+                const new_w_i = desc.DesktopCoordinates.right - desc.DesktopCoordinates.left;
+                const new_h_i = desc.DesktopCoordinates.bottom - desc.DesktopCoordinates.top;
+                if (new_w_i <= 0 or new_h_i <= 0) return false;
+                const new_w: u32 = @intCast(new_w_i);
+                const new_h: u32 = @intCast(new_h_i);
+
+                var dup_new: ?*IDXGIOutputDuplication = null;
+                var output5_ptr: ?*anyopaque = null;
+                if (output.vtable.base.QueryInterface(@ptrCast(output), &IID_IDXGIOutput5, &output5_ptr) == S_OK and output5_ptr != null) {
+                    const output5: *IDXGIOutput5 = @ptrCast(@alignCast(output5_ptr.?));
+                    defer _ = output5.release();
+                    const supported_formats = [_]u32{
+                        d3d11.DXGI_FORMAT_B8G8R8A8_UNORM,
+                        24,
+                        10,
+                    };
+                    _ = output5.vtable.DuplicateOutput1(output5, @ptrCast(self.d3d.device), 0, supported_formats.len, &supported_formats, &dup_new);
+                }
+                if (dup_new == null) {
+                    var output1_ptr: ?*anyopaque = null;
+                    if (output.vtable.base.QueryInterface(@ptrCast(output), &IID_IDXGIOutput1, &output1_ptr) == S_OK and output1_ptr != null) {
+                        const output1: *IDXGIOutput1 = @ptrCast(@alignCast(output1_ptr.?));
+                        defer _ = output1.release();
+                        _ = output1.vtable.DuplicateOutput(output1, @ptrCast(self.d3d.device), &dup_new);
+                    }
+                }
+                if (dup_new) |d| {
+                    if (new_w != self.width or new_h != self.height) {
+                        const tex_desc = d3d11.D3D11_TEXTURE2D_DESC{
+                            .Width = new_w,
+                            .Height = new_h,
+                            .Format = d3d11.DXGI_FORMAT_B8G8R8A8_UNORM,
+                            .Usage = d3d11.D3D11_USAGE_DEFAULT,
+                            .BindFlags = d3d11.D3D11_BIND_RENDER_TARGET | d3d11.D3D11_BIND_SHADER_RESOURCE,
+                            .MiscFlags = 0,
+                        };
+                        var new_texs: [6]*d3d11.ID3D11Texture2D = undefined;
+                        var ok: usize = 0;
+                        for (0..6) |i| {
+                            new_texs[i] = self.d3d.device.createTexture2D(&tex_desc) catch {
+                                for (0..ok) |j| _ = new_texs[j].release();
+                                _ = d.release();
+                                return false;
+                            };
+                            ok += 1;
+                        }
+                        for (self.dest_textures) |old_t| _ = old_t.release();
+                        self.dest_textures = new_texs;
+                        self.width = new_w;
+                        self.height = new_h;
+                    }
+                    self.offset_x = desc.DesktopCoordinates.left;
+                    self.offset_y = desc.DesktopCoordinates.top;
+                    self.duplication = d;
+                    std.log.scoped(.dxgi).info("DXGI duplication recovered ({d}x{d})", .{ self.width, self.height });
+                    return true;
+                }
+                return false;
+            }
+        }
+        return false;
+    }
+
     pub fn acquireFrame(self: *DxgiCapture, timeout_ms: u32, pts_nanos: u64) !?types.VideoFrame {
+        if (self.duplication == null) {
+            if (!self.recreateDuplication()) return null;
+        }
+        const dup = self.duplication orelse return null;
+
         var frame_info: DXGI_OUTDUPL_FRAME_INFO = undefined;
         var resource: ?*d3d11.ID3D11Resource = null;
 
-        const hr = self.duplication.vtable.AcquireNextFrame(self.duplication, timeout_ms, &frame_info, &resource);
+        const hr = dup.vtable.AcquireNextFrame(dup, timeout_ms, &frame_info, &resource);
         if (hr == d3d11.DXGI_ERROR_WAIT_TIMEOUT) {
-            // Screen didn't update within timeout - not an error
+            return null;
+        }
+        if (hr == DXGI_ERROR_ACCESS_LOST or hr == DXGI_ERROR_INVALID_CALL or hr == DXGI_ERROR_DEVICE_REMOVED or hr == DXGI_ERROR_DEVICE_RESET) {
+            _ = dup.release();
+            self.duplication = null;
+            _ = self.recreateDuplication();
             return null;
         }
         if (hr != S_OK or resource == null) {
@@ -567,7 +695,7 @@ pub const DxgiCapture = struct {
         }
         defer {
             _ = resource.?.release();
-            _ = self.duplication.vtable.ReleaseFrame(self.duplication);
+            _ = dup.vtable.ReleaseFrame(dup);
         }
 
         var acquired_tex_ptr: ?*anyopaque = null;
@@ -596,7 +724,10 @@ pub const DxgiCapture = struct {
         for (self.dest_textures) |tex| {
             _ = tex.release();
         }
-        _ = self.duplication.release();
+        if (self.duplication) |dup| {
+            _ = dup.release();
+            self.duplication = null;
+        }
         self.d3d.deinit();
         if (self.desktop_handle) |desk| {
             _ = CloseDesktop(desk);

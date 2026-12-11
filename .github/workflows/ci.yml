@@ -35,14 +35,38 @@ jobs:
         with:
           version: 0.17.0
 
+      - name: Cache FFmpeg Runtime DLLs
+        id: cache-ffmpeg
+        uses: actions/cache@v4
+        with:
+          path: vendor/ffmpeg/bin
+          key: ffmpeg-win64-gpl-shared-n9.1-abi63
+
       - name: Download FFmpeg Runtime DLLs
+        if: steps.cache-ffmpeg.outputs.cache-hit != 'true'
         run: |
-          New-Item -ItemType Directory -Path vendor\ffmpeg\bin -Force
-          curl.exe --fail --location --retry 3 --retry-all-errors --output ffmpeg-shared.7z "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-full-shared.7z"
-          if ($LASTEXITCODE -ne 0) { throw "Failed to download the FFmpeg shared build." }
-          7z e ffmpeg-shared.7z -o"vendor\ffmpeg\bin" "*/bin/*.dll" -r -y
-          if ($LASTEXITCODE -ne 0) { throw "Failed to extract FFmpeg runtime DLLs." }
-          Remove-Item ffmpeg-shared.7z -Force
+          New-Item -ItemType Directory -Path vendor\ffmpeg\bin -Force | Out-Null
+          $urls = @(
+            @{ url = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n9.1-latest-win64-gpl-shared-9.1.zip"; file = "ffmpeg-shared.zip" },
+            @{ url = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl-shared.zip"; file = "ffmpeg-shared.zip" },
+            @{ url = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-full-shared.7z"; file = "ffmpeg-shared.7z" }
+          )
+          $ok = $false
+          foreach ($item in $urls) {
+            Write-Host "Downloading $($item.url)..."
+            curl.exe --fail --location --connect-timeout 15 --max-time 120 --retry 2 --output $item.file $item.url
+            if ($LASTEXITCODE -eq 0 -and (Test-Path $item.file)) {
+              7z e $item.file -o"vendor\ffmpeg\bin" "*/bin/*.dll" -r -y | Out-Null
+              Remove-Item $item.file -Force -ErrorAction SilentlyContinue
+              if (Test-Path "vendor\ffmpeg\bin\avcodec-63.dll") {
+                $ok = $true
+                break
+              }
+            }
+            Remove-Item $item.file -Force -ErrorAction SilentlyContinue
+          }
+          if (-not $ok) { throw "Failed to download matching FFmpeg runtime DLLs (avcodec-63.dll)." }
+          Get-ChildItem vendor\ffmpeg\bin\*.dll | Select-Object Name, Length
 
       - name: Run Unit Tests
         run: |

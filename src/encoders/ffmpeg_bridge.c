@@ -1873,6 +1873,7 @@ int ffmpeg_muxer_write_audio_samples_track(MuxerContext *m, int track_index, con
 
     int frame_size = codec_ctx->frame_size ? codec_ctx->frame_size : 1024;
     while (av_audio_fifo_size(fifo) >= frame_size) {
+        if (av_frame_make_writable(frame) < 0) break;
         av_audio_fifo_read(fifo, (void**)frame->data, frame_size);
         frame->nb_samples = frame_size;
         frame->pts = *next_pts;
@@ -1884,8 +1885,12 @@ int ffmpeg_muxer_write_audio_samples_track(MuxerContext *m, int track_index, con
         while (avcodec_receive_packet(codec_ctx, pkt) == 0) {
             pkt->stream_index = stream->index;
             av_packet_rescale_ts(pkt, codec_ctx->time_base, stream->time_base);
-            av_interleaved_write_frame(m->fmt_ctx, pkt);
+            int wret = av_interleaved_write_frame(m->fmt_ctx, pkt);
             av_packet_unref(pkt);
+            if (wret < 0) {
+                ReleaseSRWLockExclusive(&m->lock);
+                return wret;
+            }
         }
     }
 
@@ -1906,23 +1911,26 @@ int ffmpeg_muxer_close(MuxerContext *m) {
         AudioTrackState *tr = &m->audio_tracks[t];
         if (!tr->codec_ctx || !tr->stream || !tr->frame || !tr->packet || !tr->fifo) continue;
 
-        int rem = av_audio_fifo_size(tr->fifo);
-        if (rem > 0) {
-            int frame_size = tr->codec_ctx->frame_size ? tr->codec_ctx->frame_size : 1024;
-            av_audio_fifo_read(tr->fifo, (void**)tr->frame->data, rem);
-            for (int ch = 0; ch < tr->codec_ctx->ch_layout.nb_channels; ch++) {
-                memset((float*)tr->frame->data[ch] + rem, 0, (size_t)(frame_size - rem) * sizeof(float));
+        int frame_size = tr->codec_ctx->frame_size ? tr->codec_ctx->frame_size : 1024;
+        while (av_audio_fifo_size(tr->fifo) > 0) {
+            int rem = av_audio_fifo_size(tr->fifo);
+            int to_read = rem < frame_size ? rem : frame_size;
+            if (av_frame_make_writable(tr->frame) < 0) break;
+            av_audio_fifo_read(tr->fifo, (void**)tr->frame->data, to_read);
+            if (to_read < frame_size) {
+                for (int ch = 0; ch < tr->codec_ctx->ch_layout.nb_channels; ch++) {
+                    memset((float*)tr->frame->data[ch] + to_read, 0, (size_t)(frame_size - to_read) * sizeof(float));
+                }
             }
             tr->frame->nb_samples = frame_size;
             tr->frame->pts = tr->next_pts;
             tr->next_pts += frame_size;
-            if (avcodec_send_frame(tr->codec_ctx, tr->frame) >= 0) {
-                while (avcodec_receive_packet(tr->codec_ctx, tr->packet) == 0) {
-                    tr->packet->stream_index = tr->stream->index;
-                    av_packet_rescale_ts(tr->packet, tr->codec_ctx->time_base, tr->stream->time_base);
-                    av_interleaved_write_frame(m->fmt_ctx, tr->packet);
-                    av_packet_unref(tr->packet);
-                }
+            if (avcodec_send_frame(tr->codec_ctx, tr->frame) < 0) break;
+            while (avcodec_receive_packet(tr->codec_ctx, tr->packet) == 0) {
+                tr->packet->stream_index = tr->stream->index;
+                av_packet_rescale_ts(tr->packet, tr->codec_ctx->time_base, tr->stream->time_base);
+                av_interleaved_write_frame(m->fmt_ctx, tr->packet);
+                av_packet_unref(tr->packet);
             }
         }
 

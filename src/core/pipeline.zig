@@ -17,6 +17,7 @@ const app_window = @import("../ui/app_window.zig");
 
 extern fn process_audio_open(target_pid: u32, exclude_process: bool) callconv(.c) ?*anyopaque;
 extern fn process_audio_read(handle: ?*anyopaque, out_samples: [*]f32, max_floats: u32, out_peak: *f32) callconv(.c) u32;
+extern fn process_audio_is_lost(handle: ?*anyopaque) callconv(.c) bool;
 extern fn process_audio_close(handle: ?*anyopaque) callconv(.c) void;
 
 const log = std.log.scoped(.pipeline);
@@ -227,10 +228,11 @@ pub const Pipeline = struct {
     }
 
     pub fn stop(self: *Pipeline) void {
-        if (!self.is_running.load(.monotonic)) return;
+        if (!self.is_running.swap(false, .acq_rel)) return;
         self.stats.state.store(.stopping, .release);
 
-        // Waterfall Phase 1: Stop capture & audio
+        self.is_paused.store(false, .release);
+        self.pause_begin_ns.store(0, .release);
         self.capture_active.store(false, .release);
         self.audio_active.store(false, .release);
         if (self.capture_thread) |t| t.join();
@@ -249,7 +251,6 @@ pub const Pipeline = struct {
             self.frame_ready_event = null;
         }
 
-        self.is_running.store(false, .release);
         clock.disableHighResolutionTimer();
 
         // Waterfall Phase 3: Finalize container & standalone audio
@@ -299,7 +300,8 @@ pub const Pipeline = struct {
         defer if (input_desk) |desk| {
             _ = CloseDesktop(desk);
         };
-        const frame_interval_ns = std.time.ns_per_s / self.cfg.video.fps;
+        const safe_fps: u64 = if (self.cfg.video.fps > 0) self.cfg.video.fps else 60;
+        const frame_interval_ns = std.time.ns_per_s / safe_fps;
         var frame_idx: u64 = 0;
         var last_valid_frame: ?types.VideoFrame = null;
 
@@ -563,6 +565,10 @@ pub const Pipeline = struct {
         peak: f32 = 0.0,
         capture: ?wasapi.WasapiCapture = null,
         proc_capture: ?*anyopaque = null,
+        next_retry_ns: u64 = 0,
+        use_proc_mode: bool = false,
+        proc_pid: u32 = 0,
+        proc_exclude: bool = false,
         fifo: AudioFifo = .{},
         resampler: LinearResampler = .{},
         dsp: audio_dsp.VoiceChain = audio_dsp.VoiceChain.init(48000.0),
@@ -622,6 +628,9 @@ pub const Pipeline = struct {
                     const exclude = (self.cfg.audio.sys_audio_mode == 2);
                     if (process_audio_open(chosen_pid, exclude)) |ph| {
                         src.proc_capture = ph;
+                        src.use_proc_mode = true;
+                        src.proc_pid = chosen_pid;
+                        src.proc_exclude = exclude;
                         src.sys_dsp = audio_dsp.SystemChain.init(48000.0);
                         src.sys_dsp.configureSystemChain(
                             48000.0,
@@ -757,9 +766,64 @@ pub const Pipeline = struct {
                 if (src.proc_capture) |ph| {
                     raw_count = process_audio_read(ph, &src.buffer, @intCast(src.buffer.len), &src.peak);
                     src_sr = MIX_SAMPLE_RATE;
+                    if (process_audio_is_lost(ph)) {
+                        process_audio_close(ph);
+                        src.proc_capture = null;
+                        src.next_retry_ns = now_ns + std.time.ns_per_s;
+                        log.warn("Per-process audio lost, scheduling reconnect", .{});
+                    }
                 } else if (src.capture) |*capture| {
                     raw_count = capture.readSamples(&src.buffer, &src.peak);
                     src_sr = capture.sample_rate;
+                    if (capture.device_lost) {
+                        capture.deinit();
+                        src.capture = null;
+                        src.next_retry_ns = now_ns + std.time.ns_per_s;
+                        log.warn("WASAPI device invalidated, scheduling reconnect", .{});
+                    }
+                } else if (now_ns >= src.next_retry_ns) {
+                    src.next_retry_ns = now_ns + std.time.ns_per_s;
+                    if (src.use_proc_mode and src.proc_pid != 0) {
+                        if (process_audio_open(src.proc_pid, src.proc_exclude)) |ph| {
+                            src.proc_capture = ph;
+                            src.resampler = .{};
+                            log.info("Per-process audio reconnected for PID {d}", .{src.proc_pid});
+                        }
+                    } else {
+                        const recap = if (src.is_mic)
+                            wasapi.WasapiCapture.initCapture(src.device_index)
+                        else
+                            wasapi.WasapiCapture.initLoopback(src.device_index);
+                        if (recap) |c| {
+                            src.capture = c;
+                            src.resampler = .{};
+                            if (src.is_mic) {
+                                src.dsp = audio_dsp.VoiceChain.init(@floatFromInt(c.sample_rate));
+                                src.dsp.configureMicChainEx(
+                                    @floatFromInt(c.sample_rate),
+                                    cur_audio_cfg.mic_noise_suppression,
+                                    cur_audio_cfg.mic_ns_mode,
+                                    cur_audio_cfg.mic_ns_strength,
+                                    cur_audio_cfg.mic_compressor,
+                                    cur_audio_cfg.mic_comp_amount,
+                                    cur_audio_cfg.mic_gain_db,
+                                    src.volume,
+                                );
+                            } else {
+                                src.sys_dsp = audio_dsp.SystemChain.init(@floatFromInt(c.sample_rate));
+                                src.sys_dsp.configureSystemChain(
+                                    @floatFromInt(c.sample_rate),
+                                    cur_audio_cfg.sys_clarity_filter,
+                                    cur_audio_cfg.sys_compressor,
+                                    cur_audio_cfg.sys_comp_amount,
+                                    cur_audio_cfg.sys_gain_db,
+                                    src.volume,
+                                );
+                            }
+                            log.info("WASAPI audio device reconnected ({d} Hz)", .{c.sample_rate});
+                        } else |_| {}
+                    }
+                    continue;
                 } else {
                     continue;
                 }

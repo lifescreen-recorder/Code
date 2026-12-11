@@ -82,22 +82,21 @@ pub fn build(b: *std.Build) void {
             "-O2",
             b.fmt("-DLIFESCREEN_VERSION=\"{s}\"", .{app_version}),
         };
-        exe.root_module.addCSourceFile(.{ .file = b.path("vendor/cimgui/imgui/imgui.cpp"), .flags = imgui_flags });
-        exe.root_module.addCSourceFile(.{ .file = b.path("vendor/cimgui/imgui/imgui_demo.cpp"), .flags = imgui_flags });
-        exe.root_module.addCSourceFile(.{ .file = b.path("vendor/cimgui/imgui/imgui_draw.cpp"), .flags = imgui_flags });
-        exe.root_module.addCSourceFile(.{ .file = b.path("vendor/cimgui/imgui/imgui_tables.cpp"), .flags = imgui_flags });
-        exe.root_module.addCSourceFile(.{ .file = b.path("vendor/cimgui/imgui/imgui_widgets.cpp"), .flags = imgui_flags });
-        exe.root_module.addCSourceFile(.{ .file = b.path("vendor/cimgui/imgui/backends/imgui_impl_win32.cpp"), .flags = imgui_flags });
-        exe.root_module.addCSourceFile(.{ .file = b.path("vendor/cimgui/imgui/backends/imgui_impl_dx11.cpp"), .flags = imgui_flags });
-        exe.root_module.addCSourceFile(.{ .file = b.path("vendor/cimgui/cimgui.cpp"), .flags = imgui_flags });
+        exe.root_module.addCSourceFile(.{ .file = b.path("vendor/dcimgui/imgui.cpp"), .flags = imgui_flags });
+        exe.root_module.addCSourceFile(.{ .file = b.path("vendor/dcimgui/imgui_demo.cpp"), .flags = imgui_flags });
+        exe.root_module.addCSourceFile(.{ .file = b.path("vendor/dcimgui/imgui_draw.cpp"), .flags = imgui_flags });
+        exe.root_module.addCSourceFile(.{ .file = b.path("vendor/dcimgui/imgui_tables.cpp"), .flags = imgui_flags });
+        exe.root_module.addCSourceFile(.{ .file = b.path("vendor/dcimgui/imgui_widgets.cpp"), .flags = imgui_flags });
+        exe.root_module.addCSourceFile(.{ .file = b.path("vendor/dcimgui/backends/imgui_impl_win32.cpp"), .flags = imgui_flags });
+        exe.root_module.addCSourceFile(.{ .file = b.path("vendor/dcimgui/backends/imgui_impl_dx11.cpp"), .flags = imgui_flags });
+        exe.root_module.addCSourceFile(.{ .file = b.path("vendor/dcimgui/dcimgui.cpp"), .flags = imgui_flags });
         exe.root_module.addCSourceFile(.{ .file = b.path("src/ui/imgui_bridge.cpp"), .flags = bridge_flags });
         exe.root_module.addCSourceFile(.{ .file = b.path("src/platform/windows/camera_engine.cpp"), .flags = bridge_flags });
 
         exe.root_module.addIncludePath(b.path("vendor/ffmpeg/include"));
         exe.root_module.addIncludePath(b.path("src/platform/windows"));
-        exe.root_module.addIncludePath(b.path("vendor/cimgui"));
-        exe.root_module.addIncludePath(b.path("vendor/cimgui/imgui"));
-        exe.root_module.addIncludePath(b.path("vendor/cimgui/imgui/backends"));
+        exe.root_module.addIncludePath(b.path("vendor/dcimgui"));
+        exe.root_module.addIncludePath(b.path("vendor/dcimgui/backends"));
         exe.root_module.addIncludePath(b.path("src/ui"));
         exe.root_module.addLibraryPath(b.path("vendor/ffmpeg/lib"));
 
