@@ -1,3 +1,8 @@
+## [v0.1.4] - 2026-12-11
+
+### Changes:
+* feat(ui,stability,ci): upgrade to Dear ImGui v1.93, add vector icons and themes, complete localization, harden capture/audio recovery, and fix CI FFmpeg download ([764f604](https://github.com/lifescreen-recorder/Code/commit/764f6043f3475c9c43f9153f2aea3447a0c7149e)) by @BANSAFAn
+
 ## [v0.1.3] - 2026-12-11
 
 ### Changes:
