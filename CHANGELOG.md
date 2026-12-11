@@ -1,3 +1,9 @@
+## [v0.1.3] - 2026-12-11
+
+### Changes:
+* Merge pull request #6 from lifescreen-recorder/fix/release-ffmpeg-download ([47ae823](https://github.com/lifescreen-recorder/Code/commit/47ae82364417e9a956d79c4c0eb54010c60a2f04)) by @BANERONETWo
+* fix(ci): update FFmpeg shared build URL ([58810e3](https://github.com/lifescreen-recorder/Code/commit/58810e3334ec2d238150b49281cb66cc8417b672)) by @BANSAFAn
+
 ## [v0.1.2] - 2026-12-08
 
 ### Changes:
