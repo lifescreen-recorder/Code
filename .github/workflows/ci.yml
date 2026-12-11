@@ -38,8 +38,11 @@ jobs:
       - name: Download FFmpeg Runtime DLLs
         run: |
           New-Item -ItemType Directory -Path vendor\ffmpeg\bin -Force
-          curl.exe --fail --location --retry 3 --retry-all-errors --output ffmpeg-shared.7z "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-full-shared.7z"
+          curl.exe --fail --location --retry 3 --retry-all-errors --output ffmpeg-shared.7z "https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-full_build-shared.7z"
           if ($LASTEXITCODE -ne 0) { throw "Failed to download the FFmpeg shared build." }
+          $expectedSha256 = "6bc6f09cd4379ed914489728044c1e0115861a9d47f7a1c07d71b8bec02708d7"
+          $actualSha256 = (Get-FileHash ffmpeg-shared.7z -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actualSha256 -ne $expectedSha256) { throw "FFmpeg archive SHA-256 verification failed." }
           7z e ffmpeg-shared.7z -o"vendor\ffmpeg\bin" "*/bin/*.dll" -r -y
           if ($LASTEXITCODE -ne 0) { throw "Failed to extract FFmpeg runtime DLLs." }
           Remove-Item ffmpeg-shared.7z -Force
