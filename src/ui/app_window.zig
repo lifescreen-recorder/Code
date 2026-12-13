@@ -150,6 +150,7 @@ pub const UiState = extern struct {
     camera_color_filter: c_int = 0,
     camera_vignette: f32 = 0.0,
     camera_glow: bool = false,
+    last_recorded_path: [512]u8 = std.mem.zeroes([512]u8),
 };
 
 extern fn imgui_window_create(width: c_int, height: c_int, title: [*:0]const u8) callconv(.c) bool;

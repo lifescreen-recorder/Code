@@ -88,7 +88,7 @@ pub fn main() !void {
     const io = threaded_io.io();
 
     log.info("==================================================", .{});
-    log.info("  LifeScreen v0.1.0-alpha ({s}-{s})  ", .{ @tagName(builtin.os.tag), @tagName(builtin.cpu.arch) });
+    log.info("  LifeScreen ({s}-{s})  ", .{ @tagName(builtin.os.tag), @tagName(builtin.cpu.arch) });
     log.info("==================================================", .{});
 
     // 1. Probe available video encoders

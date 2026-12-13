@@ -171,6 +171,7 @@ typedef struct {
     int camera_color_filter;
     float camera_vignette;
     bool camera_glow;
+    char last_recorded_path[512];
 } UiState;
 
 // Native Win32 Window & DX11 LifeCycle

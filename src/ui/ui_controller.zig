@@ -791,7 +791,12 @@ pub fn runUi(allocator: std.mem.Allocator, cfg: config.Config, headless_test_ms:
                     }
                 } else std.fmt.bufPrint(&out_file_buf, "LifeScreen_Recording_{d}.{s}\x00", .{ now_ms, ext }) catch "LifeScreen_Recording.mkv\x00";
 
-                recorder_pipeline.start(target, out_file[0 .. out_file.len - 1]) catch |err| {
+                const path_no_null = out_file[0 .. out_file.len - 1];
+                const lp_len = @min(path_no_null.len, ui_state.last_recorded_path.len - 1);
+                @memcpy(ui_state.last_recorded_path[0..lp_len], path_no_null[0..lp_len]);
+                ui_state.last_recorded_path[lp_len] = 0;
+
+                recorder_pipeline.start(target, path_no_null) catch |err| {
                     std.log.err("Failed to start recording: {s}", .{@errorName(err)});
                 };
             }

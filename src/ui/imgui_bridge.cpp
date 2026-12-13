@@ -6,6 +6,8 @@
 #include <commdlg.h>
 #include <d3d11.h>
 #include <shlobj.h>
+#include <shellapi.h>
+#include <winhttp.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -932,12 +934,285 @@ static LRESULT CALLBACK OverlayWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARA
     }
 }
 
+static volatile LONG g_updateState = 0;
+static volatile LONG g_updateProgressPct = 0;
+static char g_latestVersion[32] = "";
+static bool g_updateAutoChecked = false;
+
+static bool g_toastVisible = false;
+static DWORD g_toastUntilTick = 0;
+static char g_toastPath[512] = "";
+static char g_toastFilename[160] = "";
+static double g_toastSizeMb = 0.0;
+static bool g_trayIconAdded = false;
+static bool g_showLiveCamPanel = true;
+
+#define WM_LIFESCREEN_TRAY (WM_APP + 77)
+#ifndef NIN_BALLOONUSERCLICK
+#define NIN_BALLOONUSERCLICK (WM_USER + 5)
+#endif
+
+static void reveal_file_in_explorer(const char* utf8_path, const char* fallback_dir) {
+    if (utf8_path && utf8_path[0] != '\0') {
+        wchar_t wpath[512] = { 0 };
+        MultiByteToWideChar(CP_UTF8, 0, utf8_path, -1, wpath, 511);
+        for (int i = 0; wpath[i]; i++) {
+            if (wpath[i] == L'/') wpath[i] = L'\\';
+        }
+        if (GetFileAttributesW(wpath) != INVALID_FILE_ATTRIBUTES) {
+            wchar_t args[600] = { 0 };
+            _snwprintf(args, 599, L"/select,\"%ls\"", wpath);
+            ShellExecuteW(NULL, L"open", L"explorer.exe", args, NULL, SW_SHOWNORMAL);
+            return;
+        }
+    }
+    if (fallback_dir && fallback_dir[0] != '\0') {
+        wchar_t wdir[512] = { 0 };
+        MultiByteToWideChar(CP_UTF8, 0, fallback_dir, -1, wdir, 511);
+        ShellExecuteW(NULL, L"open", wdir, NULL, NULL, SW_SHOWNORMAL);
+    }
+}
+
+static void show_saved_recording_toast(const char* file_path, const char* fallback_dir, double size_mb, int lang) {
+    g_toastPath[0] = '\0';
+    g_toastFilename[0] = '\0';
+    if (file_path && file_path[0] != '\0') {
+        snprintf(g_toastPath, sizeof(g_toastPath), "%s", file_path);
+        const char* base = file_path;
+        for (const char* p = file_path; *p; p++) {
+            if (*p == '\\' || *p == '/') base = p + 1;
+        }
+        snprintf(g_toastFilename, sizeof(g_toastFilename), "%s", base);
+    } else if (fallback_dir && fallback_dir[0] != '\0') {
+        snprintf(g_toastPath, sizeof(g_toastPath), "%s", fallback_dir);
+        snprintf(g_toastFilename, sizeof(g_toastFilename), "%s", fallback_dir);
+    }
+    g_toastSizeMb = size_mb;
+    g_toastVisible = true;
+    g_toastUntilTick = GetTickCount() + 12000;
+
+    if (!g_hWnd) return;
+    NOTIFYICONDATAW nid;
+    ZeroMemory(&nid, sizeof(nid));
+    nid.cbSize = sizeof(nid);
+    nid.hWnd = g_hWnd;
+    nid.uID = 1001;
+    nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_INFO;
+    nid.uCallbackMessage = WM_LIFESCREEN_TRAY;
+    nid.hIcon = (HICON)SendMessageW(g_hWnd, WM_GETICON, ICON_SMALL, 0);
+    if (!nid.hIcon) nid.hIcon = LoadIconW(NULL, MAKEINTRESOURCEW(32512));
+    wcsncpy(nid.szTip, L"LifeScreen Recorder", 127);
+
+    const char* title_utf8 = tr(lang, "Recording Saved!", "Запис збережено!", "录制已保存！", "Aufnahme gespeichert!", "Enregistrement sauvegardé !", "Nagranie zapisane!");
+    char body_utf8[256];
+    snprintf(body_utf8, sizeof(body_utf8), "%s (%.1f MB) - %s",
+        g_toastFilename[0] ? g_toastFilename : "video",
+        size_mb,
+        tr(lang, "Click to open folder", "Клікніть, щоб відкрити теку", "点击打开文件夹", "Klicken zum Öffnen", "Cliquez pour ouvrir", "Kliknij, aby otworzyć"));
+    MultiByteToWideChar(CP_UTF8, 0, title_utf8, -1, nid.szInfoTitle, 63);
+    MultiByteToWideChar(CP_UTF8, 0, body_utf8, -1, nid.szInfo, 255);
+    nid.dwInfoFlags = NIIF_INFO;
+    nid.uTimeout = 8000;
+
+    if (!g_trayIconAdded) {
+        if (Shell_NotifyIconW(NIM_ADD, &nid)) {
+            g_trayIconAdded = true;
+        }
+    } else {
+        Shell_NotifyIconW(NIM_MODIFY, &nid);
+    }
+}
+
+static void parse_semver_str(const char* s, int* maj, int* min, int* pat) {
+    *maj = 0; *min = 0; *pat = 0;
+    if (!s) return;
+    while (*s == 'v' || *s == 'V' || *s == ' ') s++;
+    sscanf(s, "%d.%d.%d", maj, min, pat);
+}
+
+static int compare_semver_str(const char* a, const char* b) {
+    int a1, a2, a3, b1, b2, b3;
+    parse_semver_str(a, &a1, &a2, &a3);
+    parse_semver_str(b, &b1, &b2, &b3);
+    if (a1 != b1) return (a1 > b1) ? 1 : -1;
+    if (a2 != b2) return (a2 > b2) ? 1 : -1;
+    if (a3 != b3) return (a3 > b3) ? 1 : -1;
+    return 0;
+}
+
+static DWORD WINAPI update_check_thread_proc(LPVOID param) {
+    (void)param;
+    char found_ver[32] = { 0 };
+    HINTERNET hSession = WinHttpOpen(L"LifeScreen-Updater/1.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    if (hSession) {
+        WinHttpSetTimeouts(hSession, 8000, 8000, 8000, 10000);
+        HINTERNET hConn = WinHttpConnect(hSession, L"github.com", INTERNET_DEFAULT_HTTPS_PORT, 0);
+        if (hConn) {
+            HINTERNET hReq = WinHttpOpenRequest(hConn, L"HEAD", L"/lifescreen-recorder/Code/releases/latest", NULL, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE);
+            if (hReq) {
+                DWORD disable_redir = WINHTTP_DISABLE_REDIRECTS;
+                WinHttpSetOption(hReq, WINHTTP_OPTION_DISABLE_FEATURE, &disable_redir, sizeof(disable_redir));
+                if (WinHttpSendRequest(hReq, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) &&
+                    WinHttpReceiveResponse(hReq, NULL)) {
+                    wchar_t loc[512] = { 0 };
+                    DWORD loc_sz = sizeof(loc);
+                    if (WinHttpQueryHeaders(hReq, WINHTTP_QUERY_LOCATION, WINHTTP_HEADER_NAME_BY_INDEX, loc, &loc_sz, WINHTTP_NO_HEADER_INDEX)) {
+                        char loc_utf8[512] = { 0 };
+                        WideCharToMultiByte(CP_UTF8, 0, loc, -1, loc_utf8, 511, NULL, NULL);
+                        const char* tag = strstr(loc_utf8, "/tag/");
+                        if (tag) {
+                            tag += 5;
+                            if (*tag == 'v' || *tag == 'V') tag++;
+                            int j = 0;
+                            while (tag[j] && tag[j] != '?' && tag[j] != '#' && tag[j] != '/' && j < 30) {
+                                found_ver[j] = tag[j];
+                                j++;
+                            }
+                            found_ver[j] = '\0';
+                        }
+                    }
+                }
+                WinHttpCloseHandle(hReq);
+            }
+            WinHttpCloseHandle(hConn);
+        }
+        WinHttpCloseHandle(hSession);
+    }
+
+    if (found_ver[0] != '\0') {
+        snprintf(g_latestVersion, sizeof(g_latestVersion), "%s", found_ver);
+        if (compare_semver_str(found_ver, LIFESCREEN_VERSION) > 0) {
+            InterlockedExchange(&g_updateState, 3);
+        } else {
+            InterlockedExchange(&g_updateState, 2);
+        }
+    } else {
+        InterlockedExchange(&g_updateState, 6);
+    }
+    return 0;
+}
+
+static void start_update_check(void) {
+    LONG cur = InterlockedCompareExchange(&g_updateState, 1, 0);
+    if (cur == 2 || cur == 3 || cur == 6) {
+        InterlockedExchange(&g_updateState, 1);
+    } else if (cur != 0) {
+        return;
+    }
+    HANDLE h = CreateThread(NULL, 0, update_check_thread_proc, NULL, 0, NULL);
+    if (h) CloseHandle(h);
+    else InterlockedExchange(&g_updateState, 6);
+}
+
+static void open_latest_release_page(void) {
+    wchar_t url[256] = { 0 };
+    _snwprintf(url, 255, L"https:%lsgithub.com/lifescreen-recorder/Code/releases/latest", L"/" L"/");
+    ShellExecuteW(NULL, L"open", url, NULL, NULL, SW_SHOWNORMAL);
+}
+
+static DWORD WINAPI update_download_thread_proc(LPVOID param) {
+    (void)param;
+    InterlockedExchange(&g_updateProgressPct, 0);
+    char ver[32] = { 0 };
+    snprintf(ver, sizeof(ver), "%s", g_latestVersion);
+    if (ver[0] == '\0') {
+        open_latest_release_page();
+        InterlockedExchange(&g_updateState, 6);
+        return 0;
+    }
+
+    wchar_t wver[32] = { 0 };
+    MultiByteToWideChar(CP_UTF8, 0, ver, -1, wver, 31);
+    wchar_t req_path[256] = { 0 };
+    _snwprintf(req_path, 255, L"/lifescreen-recorder/Code/releases/download/v%ls/lifescreen-windows-x64-installer.exe", wver);
+
+    wchar_t temp_dir[MAX_PATH] = { 0 };
+    GetTempPathW(MAX_PATH, temp_dir);
+    wchar_t out_path[MAX_PATH] = { 0 };
+    _snwprintf(out_path, MAX_PATH - 1, L"%lsLifeScreen_Update_%ls.exe", temp_dir, wver);
+
+    bool ok = false;
+    HINTERNET hSession = WinHttpOpen(L"LifeScreen-Updater/1.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    if (hSession) {
+        WinHttpSetTimeouts(hSession, 15000, 15000, 15000, 60000);
+        HINTERNET hConn = WinHttpConnect(hSession, L"github.com", INTERNET_DEFAULT_HTTPS_PORT, 0);
+        if (hConn) {
+            HINTERNET hReq = WinHttpOpenRequest(hConn, L"GET", req_path, NULL, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE);
+            if (hReq) {
+                DWORD redir_policy = WINHTTP_OPTION_REDIRECT_POLICY_ALWAYS;
+                WinHttpSetOption(hReq, WINHTTP_OPTION_REDIRECT_POLICY, &redir_policy, sizeof(redir_policy));
+                if (WinHttpSendRequest(hReq, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) &&
+                    WinHttpReceiveResponse(hReq, NULL)) {
+                    DWORD status_code = 0;
+                    DWORD status_sz = sizeof(status_code);
+                    WinHttpQueryHeaders(hReq, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &status_code, &status_sz, WINHTTP_NO_HEADER_INDEX);
+                    if (status_code == 200) {
+                        DWORD total_len = 0;
+                        DWORD len_sz = sizeof(total_len);
+                        WinHttpQueryHeaders(hReq, WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &total_len, &len_sz, WINHTTP_NO_HEADER_INDEX);
+                        HANDLE hFile = CreateFileW(out_path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+                        if (hFile != INVALID_HANDLE_VALUE) {
+                            DWORD downloaded = 0;
+                            uint8_t buf[32768];
+                            DWORD avail = 0;
+                            while (WinHttpQueryDataAvailable(hReq, &avail) && avail > 0) {
+                                DWORD to_read = avail < sizeof(buf) ? avail : (DWORD)sizeof(buf);
+                                DWORD did_read = 0;
+                                if (!WinHttpReadData(hReq, buf, to_read, &did_read) || did_read == 0) break;
+                                DWORD written = 0;
+                                WriteFile(hFile, buf, did_read, &written, NULL);
+                                downloaded += did_read;
+                                if (total_len > 0) {
+                                    LONG pct = (LONG)(((uint64_t)downloaded * 100ULL) / (uint64_t)total_len);
+                                    if (pct > 100) pct = 100;
+                                    InterlockedExchange(&g_updateProgressPct, pct);
+                                }
+                            }
+                            CloseHandle(hFile);
+                            if (downloaded > 100000) {
+                                ok = true;
+                            }
+                        }
+                    }
+                }
+                WinHttpCloseHandle(hReq);
+            }
+            WinHttpCloseHandle(hConn);
+        }
+        WinHttpCloseHandle(hSession);
+    }
+
+    if (ok) {
+        InterlockedExchange(&g_updateProgressPct, 100);
+        InterlockedExchange(&g_updateState, 5);
+        ShellExecuteW(NULL, L"open", out_path, NULL, NULL, SW_SHOWNORMAL);
+        if (g_hWnd) PostMessageW(g_hWnd, WM_CLOSE, 0, 0);
+    } else {
+        open_latest_release_page();
+        InterlockedExchange(&g_updateState, 3);
+    }
+    return 0;
+}
+
+static void start_update_download(void) {
+    LONG st = InterlockedCompareExchange(&g_updateState, 4, 3);
+    if (st != 3) return;
+    HANDLE h = CreateThread(NULL, 0, update_download_thread_proc, NULL, 0, NULL);
+    if (h) CloseHandle(h);
+    else InterlockedExchange(&g_updateState, 3);
+}
+
 static LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     if (ImGui_ImplWin32_WndProcHandler(hWnd, msg, wParam, lParam)) {
         return true;
     }
 
     switch (msg) {
+        case WM_LIFESCREEN_TRAY:
+            if (lParam == NIN_BALLOONUSERCLICK || lParam == WM_LBUTTONUP) {
+                reveal_file_in_explorer(g_toastPath, NULL);
+            }
+            return 0;
         case WM_GETMINMAXINFO: {
             MINMAXINFO* mmi = (MINMAXINFO*)lParam;
             mmi->ptMinTrackSize.x = 940;
@@ -2039,7 +2314,6 @@ void imgui_window_render_ui(UiState* state) {
     // Apply hotkey preset if changed
     apply_hotkey_preset(state->hotkey_start_stop_preset);
 
-    // Update On-Screen Overlay window (strictly 1 Hz repaint when second changes to never interrupt game DWM flip)
     if (g_hOverlayWnd) {
         if (is_recording && state->show_overlay_indicator) {
             int total_s = (int)state->duration_sec;
@@ -2077,6 +2351,11 @@ void imgui_window_render_ui(UiState* state) {
 
     ImGui::SetNextWindowPos(ImVec2(0, 0));
     ImGui::SetNextWindowSize(ImVec2((float)win_w, (float)win_h));
+
+    if (!g_updateAutoChecked) {
+        g_updateAutoChecked = true;
+        start_update_check();
+    }
 
     if (!g_uiLogsInitialized) {
         g_uiLogsInitialized = true;
@@ -2119,6 +2398,7 @@ void imgui_window_render_ui(UiState* state) {
                 "[RESUME] Nagrywanie wznowione."),
                 ImVec4(0.3f, 0.85f, 0.45f, 1.0f));
         } else if (state->state == 0 && (g_lastUiState == 2 || g_lastUiState == 3)) {
+            double saved_mb = (double)state->file_bytes / (1024.0 * 1024.0);
             char stop_msg[256];
             snprintf(stop_msg, sizeof(stop_msg),
                 tr(lang,
@@ -2128,8 +2408,9 @@ void imgui_window_render_ui(UiState* state) {
                     "[STOP] Aufnahme erfolgreich gespeichert! Größe: %.1f MB",
                     "[STOP] Enregistrement sauvegardé ! Taille : %.1f MB",
                     "[STOP] Nagranie zapisane pomyślnie! Rozmiar: %.1f MB"),
-                (double)state->file_bytes / (1024.0 * 1024.0));
+                saved_mb);
             add_ui_log(stop_msg, ImVec4(0.3f, 0.85f, 0.45f, 1.0f));
+            show_saved_recording_toast(state->last_recorded_path, state->output_dir, saved_mb, lang);
         }
         g_lastUiState = state->state;
     }
@@ -2151,13 +2432,49 @@ void imgui_window_render_ui(UiState* state) {
         ImGui::SameLine();
         ImGui::TextColored(ImVec4(0.20f, 0.82f, 0.50f, 1.00f), "v" LIFESCREEN_VERSION);
         ImGui::SameLine();
+        LONG u_st = InterlockedCompareExchange(&g_updateState, 0, 0);
+        LONG u_pct = InterlockedCompareExchange(&g_updateProgressPct, 0, 0);
+        if (u_st == 3) {
+            char up_lbl[64];
+            snprintf(up_lbl, sizeof(up_lbl), "%s v%s", tr(lang, "Update", "Оновити", "更新", "Update", "MàJ", "Aktualizuj"), g_latestVersion);
+            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.12f, 0.62f, 0.36f, 1.00f));
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.16f, 0.74f, 0.44f, 1.00f));
+            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
+            if (ImGui::SmallButton(ic("\xEE\xA2\x96", up_lbl))) {
+                start_update_download();
+            }
+            ImGui::PopStyleColor(3);
+            if (ImGui::IsItemHovered()) {
+                ImGui::SetTooltip("%s: v%s", tr(lang, "New version available on GitHub", "Доступна нова версія на GitHub", "GitHub 有新版本可用", "Neue Version auf GitHub verfügbar", "Nouvelle version disponible sur GitHub", "Nowa wersja dostępna na GitHub"), g_latestVersion);
+            }
+        } else if (u_st == 4) {
+            char dl_lbl[48];
+            snprintf(dl_lbl, sizeof(dl_lbl), "%s %ld%%", tr(lang, "Updating", "Оновлення", "下载中", "Lade", "Téléch.", "Pobier."), (long)u_pct);
+            ImGui::SmallButton(dl_lbl);
+        } else if (u_st == 2 && g_latestVersion[0] != '\0') {
+            char ok_lbl[48];
+            snprintf(ok_lbl, sizeof(ok_lbl), "v%s", g_latestVersion);
+            if (ImGui::SmallButton(ic("\xEE\x9C\xAC", ok_lbl))) {
+                start_update_check();
+            }
+            if (ImGui::IsItemHovered()) {
+                ImGui::SetTooltip("%s (v%s)", tr(lang, "Latest version installed. Click to recheck", "Встановлено останню версію. Клікніть для перевірки", "已是最新版本，点击重新检查", "Aktuellste Version installiert. Klicken zum Prüfen", "Dernière version installée. Cliquer pour vérifier", "Zainstalowano najnowszą wersję. Kliknij, aby sprawdzić"), g_latestVersion);
+            }
+        } else if (u_st == 1) {
+            ImGui::TextDisabled("...");
+        } else {
+            if (ImGui::SmallButton(ic("\xEE\x9C\xAC", tr(lang, "Update", "Оновити", "检查更新", "Update", "MàJ", "Aktualizuj")))) {
+                start_update_check();
+            }
+        }
+        ImGui::SameLine();
         ImGui::TextDisabled("%s", tr(lang,
-            "| Zero-Copy GPU & Eco 1GB RAM Engine",
-            "| Zero-Copy GPU та Eco 1ГБ ОЗУ Рушій",
-            "| 零拷贝 GPU 与 1GB 内存轻量引擎",
-            "| Zero-Copy GPU & Eco 1GB RAM Engine",
-            "| Moteur GPU Zero-Copy & Éco 1 Go RAM",
-            "| Silnik Zero-Copy GPU i Eco 1 GB RAM"));
+            "| Zero-Copy GPU Engine",
+            "| Zero-Copy GPU Рушій",
+            "| 零拷贝 GPU 引擎",
+            "| Zero-Copy GPU Engine",
+            "| Moteur GPU Zero-Copy",
+            "| Silnik Zero-Copy GPU"));
 
         const char* status_badge_text = is_recording
             ? (state->state == 3
@@ -2888,44 +3205,96 @@ void imgui_window_render_ui(UiState* state) {
             {
                 ImGui::TextColored(ImVec4(0.25f, 0.75f, 1.0f, 1.0f), "%s",
                     tr(lang,
-                        "LIVE CAPTURE PREVIEW (Auto-suspended when tab is closed to save RAM/VRAM)",
-                        "ЖИВИЙ ПЕРЕГЛЯД ЗАХОПЛЕННЯ (Вимикається поза вкладкою для економії ОЗУ/VRAM)",
-                        "实时捕获预览（关闭此标签页时自动释放内存/显存）",
-                        "LIVE-AUFNAHMEVORSCHAU (Wird beim Schließen des Tabs pausiert, um RAM/VRAM zu sparen)",
-                        "APERÇU EN DIRECT (Suspendu hors de l'onglet pour économiser la RAM/VRAM)",
-                        "PODGLĄD NA ŻYWO (Wstrzymywany po zamknięciu karty w celu oszczędzania RAM/VRAM)"));
+                        "LIVE STUDIO PREVIEW",
+                        "ЖИВИЙ ПЕРЕГЛЯД І СТУДІЯ",
+                        "实时预览与画中画工作室",
+                        "LIVE-STUDIO-VORSCHAU",
+                        "APERÇU STUDIO EN DIRECT",
+                        "PODGLĄD STUDIO NA ŻYWO"));
                 ImGui::SameLine();
                 if (ImGui::SmallButton(g_previewPaused
-                    ? tr(lang, "Resume Preview", "Відновити", "继续预览", "Fortsetzen", "Reprendre", "Wznów")
-                    : tr(lang, "Pause Preview", "Пауза", "暂停预览", "Pausieren", "Pause", "Wstrzymaj"))) {
+                    ? ic("\xEE\x9D\xA8", tr(lang, "Resume", "Відновити", "继续", "Fortsetzen", "Reprendre", "Wznów"))
+                    : ic("\xEE\x9D\xA9", tr(lang, "Pause", "Пауза", "暂停", "Pause", "Pause", "Pauza")))) {
                     g_previewPaused = !g_previewPaused;
                 }
                 ImGui::SameLine();
-                if (ImGui::Checkbox(tr(lang, "Show Webcam Overlay", "Оверлей вебкамери", "画中画预览", "Webcam anzeigen", "Afficher la cam", "Pokaż nakładkę kamery"), &state->camera_enabled)) {
+                if (ImGui::Checkbox(tr(lang, "Show Webcam", "Показати вебкамеру", "显示摄像头", "Webcam anzeigen", "Afficher caméra", "Pokaż kamerę"), &state->camera_enabled)) {
                     state->action_settings_changed = true;
                 }
                 ImGui::SameLine();
-                if (ImGui::SmallButton(tr(lang, "Config Webcam...", "Налаштувати...", "配置摄像头...", "Webcam konfigurieren...", "Configurer la cam...", "Konfiguruj kamerę..."))) {
+                if (g_showLiveCamPanel) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.14f, 0.44f, 0.78f, 1.00f));
+                if (ImGui::SmallButton(ic("\xEE\x9C\xA2", tr(lang, "Live Panel", "Live-панель", "实时面板", "Live-Panel", "Panneau Live", "Panel Live")))) {
+                    g_showLiveCamPanel = !g_showLiveCamPanel;
+                }
+                if (g_showLiveCamPanel) ImGui::PopStyleColor();
+                ImGui::SameLine();
+                if (ImGui::SmallButton(tr(lang, "Full Settings...", "Усі параметри...", "完整设置...", "Alle Optionen...", "Tous paramètres...", "Wszystkie opcje..."))) {
                     g_showCameraOverlayPopup = true;
                 }
 
                 ImGui::Separator();
                 ImGui::Spacing();
 
-                ImVec2 avail = ImGui::GetContentRegionAvail();
-                if (g_pPreviewSRV && g_previewWidth > 0 && g_previewHeight > 0 && !g_previewPaused) {
-                    float aspect = (float)g_previewWidth / (float)g_previewHeight;
+                ImVec2 full_avail = ImGui::GetContentRegionAvail();
+                float side_w = (g_showLiveCamPanel && full_avail.x > 640.0f) ? 298.0f : 0.0f;
+                float stage_w = (side_w > 0.0f) ? (full_avail.x - side_w - 10.0f) : full_avail.x;
+                float stage_h = full_avail.y;
+
+                ImGui::BeginChild("LiveStageArea", ImVec2(stage_w, stage_h), false, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+                {
+                    ImVec2 avail = ImGui::GetContentRegionAvail();
+                    bool has_screen_srv = (g_pPreviewSRV && g_previewWidth > 0 && g_previewHeight > 0 && !g_previewPaused);
+                    float ref_w = has_screen_srv ? (float)g_previewWidth : 1920.0f;
+                    float ref_h = has_screen_srv ? (float)g_previewHeight : 1080.0f;
+                    float aspect = ref_w / ref_h;
                     float draw_w = avail.x;
                     float draw_h = draw_w / aspect;
                     if (draw_h > avail.y) {
                         draw_h = avail.y;
                         draw_w = draw_h * aspect;
                     }
+                    if (draw_w < 64.0f) draw_w = 64.0f;
+                    if (draw_h < 36.0f) draw_h = 36.0f;
+
                     ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (avail.x - draw_w) * 0.5f);
                     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (avail.y - draw_h) * 0.5f);
-                    ImGui::Image((ImTextureID)(intptr_t)g_pPreviewSRV, ImVec2(draw_w, draw_h));
+                    ImVec2 img_min = ImGui::GetCursorScreenPos();
+                    ImVec2 img_max = ImVec2(img_min.x + draw_w, img_min.y + draw_h);
+                    ImDrawList* draw_list = ImGui::GetWindowDrawList();
 
-                    ImVec2 img_min = ImGui::GetItemRectMin();
+                    if (has_screen_srv) {
+                        ImGui::Image((ImTextureID)(intptr_t)g_pPreviewSRV, ImVec2(draw_w, draw_h));
+                    } else {
+                        ImGui::Dummy(ImVec2(draw_w, draw_h));
+                        draw_list->AddRectFilled(img_min, img_max, IM_COL32(14, 18, 26, 255), 8.0f);
+                        draw_list->AddRect(img_min, img_max, IM_COL32(45, 58, 78, 220), 8.0f, 0, 1.5f);
+                        for (int gx = 1; gx < 3; gx++) {
+                            float lx = img_min.x + draw_w * ((float)gx / 3.0f);
+                            draw_list->AddLine(ImVec2(lx, img_min.y), ImVec2(lx, img_max.y), IM_COL32(255, 255, 255, 16), 1.0f);
+                        }
+                        for (int gy = 1; gy < 3; gy++) {
+                            float ly = img_min.y + draw_h * ((float)gy / 3.0f);
+                            draw_list->AddLine(ImVec2(img_min.x, ly), ImVec2(img_max.x, ly), IM_COL32(255, 255, 255, 16), 1.0f);
+                        }
+                        const char* msg = is_recording
+                            ? tr(lang,
+                                "Recording active (Zero-Copy GPU) - Webcam preview live",
+                                "Запис триває (Zero-Copy GPU) — налаштовуйте вебкамеру наживо",
+                                "录制进行中 (零拷贝 GPU) — 摄像头可实时调整",
+                                "Aufnahme aktiv (Zero-Copy GPU) - Webcam live anpassbar",
+                                "Enregistrement actif (GPU Zero-Copy) - Caméra modifiable en direct",
+                                "Nagrywanie aktywne (Zero-Copy GPU) - Podgląd kamery na żywo")
+                            : tr(lang,
+                                "Screen preview paused / initializing - Drag webcam anywhere",
+                                "Сцена 16:9 — перетягуйте і налаштовуйте вебкамеру мишкою",
+                                "16:9 画布 — 可直接拖动与调整摄像头",
+                                "16:9 Bühne - Webcam frei mit der Maus positionieren",
+                                "Scène 16:9 - Déplacez et réglez la caméra à la souris",
+                                "Scena 16:9 - Przeciągaj i dostosowuj kamerę myszką");
+                        ImVec2 tsz = ImGui::CalcTextSize(msg);
+                        draw_list->AddText(ImVec2(img_min.x + (draw_w - tsz.x) * 0.5f, img_min.y + 14.0f), IM_COL32(148, 163, 184, 220), msg);
+                    }
+
                     if (state->camera_enabled) {
                         void* cam_srv = NULL;
                         int cam_w = 0, cam_h = 0;
@@ -2940,8 +3309,8 @@ void imgui_window_render_ui(UiState* state) {
                                 c_h = draw_h;
                                 c_w = c_h * c_aspect;
                             }
-                            float m_x = (float)state->camera_margin_px * (draw_w / (float)g_previewWidth);
-                            float m_y = (float)state->camera_margin_px * (draw_h / (float)g_previewHeight);
+                            float m_x = (float)state->camera_margin_px * (draw_w / ref_w);
+                            float m_y = (float)state->camera_margin_px * (draw_h / ref_h);
                             if (m_x < 2.0f) m_x = 2.0f;
                             if (m_y < 2.0f) m_y = 2.0f;
 
@@ -2972,6 +3341,8 @@ void imgui_window_render_ui(UiState* state) {
                             bool over_grip = (mp.x >= c_x + c_w - 18.0f && mp.x <= c_x + c_w + 6.0f &&
                                               mp.y >= c_y + c_h - 18.0f && mp.y <= c_y + c_h + 6.0f);
                             bool over_cam = (mp.x >= c_x && mp.x <= c_x + c_w && mp.y >= c_y && mp.y <= c_y + c_h);
+                            bool snapped_x = false;
+                            bool snapped_y = false;
 
                             if (!ImGui::IsPopupOpen(NULL, ImGuiPopupFlags_AnyPopupId)) {
                                 if (over_cam && fabsf(pio.MouseWheel) > 0.01f) {
@@ -3023,8 +3394,12 @@ void imgui_window_render_ui(UiState* state) {
                                         if (new_cy + c_h > img_min.y + draw_h) new_cy = img_min.y + draw_h - c_h;
                                         float span_x = (draw_w - c_w > 1.0f) ? (draw_w - c_w) : 1.0f;
                                         float span_y = (draw_h - c_h > 1.0f) ? (draw_h - c_h) : 1.0f;
-                                        state->camera_pos_x = (new_cx - img_min.x) / span_x;
-                                        state->camera_pos_y = (new_cy - img_min.y) / span_y;
+                                        float px = (new_cx - img_min.x) / span_x;
+                                        float py = (new_cy - img_min.y) / span_y;
+                                        if (fabsf(px - 0.5f) < 0.025f) { px = 0.5f; new_cx = img_min.x + 0.5f * span_x; snapped_x = true; }
+                                        if (fabsf(py - 0.5f) < 0.025f) { py = 0.5f; new_cy = img_min.y + 0.5f * span_y; snapped_y = true; }
+                                        state->camera_pos_x = px;
+                                        state->camera_pos_y = py;
                                         c_x = new_cx;
                                         c_y = new_cy;
                                         state->action_settings_changed = true;
@@ -3034,7 +3409,15 @@ void imgui_window_render_ui(UiState* state) {
                                 }
                             }
 
-                            ImDrawList* draw_list = ImGui::GetWindowDrawList();
+                            if (s_draggingCam && snapped_x) {
+                                float mid_x = img_min.x + draw_w * 0.5f;
+                                draw_list->AddLine(ImVec2(mid_x, img_min.y), ImVec2(mid_x, img_max.y), IM_COL32(56, 189, 248, 170), 1.5f);
+                            }
+                            if (s_draggingCam && snapped_y) {
+                                float mid_y = img_min.y + draw_h * 0.5f;
+                                draw_list->AddLine(ImVec2(img_min.x, mid_y), ImVec2(img_max.x, mid_y), IM_COL32(56, 189, 248, 170), 1.5f);
+                            }
+
                             ImVec2 p_min(c_x, c_y);
                             ImVec2 p_max(c_x + c_w, c_y + c_h);
 
@@ -3056,9 +3439,16 @@ void imgui_window_render_ui(UiState* state) {
                             }
 
                             if (over_cam || over_grip || s_draggingCam || s_resizingCam) {
-                                draw_list->AddRect(p_min, p_max, IM_COL32(56, 189, 248, 220), 2.0f, 0, 1.5f);
-                                ImVec2 g0(p_max.x - 12.0f, p_max.y - 12.0f);
-                                draw_list->AddRectFilled(g0, p_max, over_grip || s_resizingCam ? IM_COL32(56, 189, 248, 255) : IM_COL32(14, 165, 233, 200), 2.0f);
+                                draw_list->AddRect(p_min, p_max, IM_COL32(56, 189, 248, 230), 2.0f, 0, 1.5f);
+                                ImVec2 g0(p_max.x - 13.0f, p_max.y - 13.0f);
+                                draw_list->AddRectFilled(g0, p_max, over_grip || s_resizingCam ? IM_COL32(56, 189, 248, 255) : IM_COL32(14, 165, 233, 210), 2.0f);
+                                char hud_buf[48];
+                                snprintf(hud_buf, sizeof(hud_buf), "%d%% | %dx%d", (int)(state->camera_size_pct * 100.0f + 0.5f), cam_w, cam_h);
+                                ImVec2 hsz = ImGui::CalcTextSize(hud_buf);
+                                ImVec2 hb0(p_min.x, p_min.y - hsz.y - 8.0f);
+                                if (hb0.y < img_min.y) hb0.y = p_min.y + 4.0f;
+                                draw_list->AddRectFilled(hb0, ImVec2(hb0.x + hsz.x + 10.0f, hb0.y + hsz.y + 4.0f), IM_COL32(12, 17, 26, 220), 4.0f);
+                                draw_list->AddText(ImVec2(hb0.x + 5.0f, hb0.y + 2.0f), IM_COL32(186, 230, 253, 255), hud_buf);
                                 if (over_grip || s_resizingCam) {
                                     ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNWSE);
                                 } else {
@@ -3067,26 +3457,200 @@ void imgui_window_render_ui(UiState* state) {
                             }
                         }
                     }
-                } else {
-                    const char* msg = is_recording
-                        ? tr(lang,
-                            "Recording is active in Zero-Copy GPU mode (Preview paused to maximize game FPS).",
-                            "Запис триває у режимі Zero-Copy GPU (Прев'ю вимкнено для максимального FPS у грі).",
-                            "正在以零拷贝 GPU 模式录制（已暂停预览以保证游戏最高帧率）。",
-                            "Aufnahme läuft im Zero-Copy-GPU-Modus (Vorschau pausiert für maximale Spiel-FPS).",
-                            "Enregistrement actif en mode GPU Zero-Copy (Aperçu en pause pour maximiser les FPS).",
-                            "Nagrywanie trwa w trybie Zero-Copy GPU (Podgląd wstrzymany dla maksymalnego FPS w grze).")
-                        : tr(lang,
-                            "Initializing live screen preview...",
-                            "Ініціалізація живого перегляду екрана...",
-                            "正在初始化实时屏幕预览...",
-                            "Live-Bildschirmvorschau wird initialisiert...",
-                            "Initialisation de l'aperçu en direct...",
-                            "Inicjalizacja podglądu ekranu na żywo...");
-                    ImVec2 tsz = ImGui::CalcTextSize(msg);
-                    ImGui::SetCursorPosX((avail.x - tsz.x) * 0.5f);
-                    ImGui::SetCursorPosY((avail.y - tsz.y) * 0.5f);
-                    ImGui::TextDisabled("%s", msg);
+                }
+                ImGui::EndChild();
+
+                if (side_w > 0.0f) {
+                    ImGui::SameLine();
+                    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImGui::GetStyleColorVec4(ImGuiCol_FrameBg));
+                    ImGui::BeginChild("LiveCamStudioPanel", ImVec2(side_w, stage_h), true);
+                    {
+                        ImGui::TextColored(ImVec4(0.24f, 0.72f, 1.00f, 1.00f), "%s",
+                            ic("\xEE\x9C\xA2", tr(lang, "Live Webcam Studio", "Live-студія камери", "实时摄像头面板", "Live-Webcam-Studio", "Studio Caméra Live", "Studio Kamery Live")));
+                        ImGui::Separator();
+                        ImGui::Spacing();
+
+                        if (ImGui::Checkbox(tr(lang, "Enable Webcam Overlay##Lv", "Увімкнути вебкамеру##Lv", "启用摄像头叠加##Lv", "Webcam aktivieren##Lv", "Activer caméra##Lv", "Włącz kamerę##Lv"), &state->camera_enabled)) {
+                            state->action_settings_changed = true;
+                        }
+
+                        const char* lv_sources[3] = {
+                            tr(lang, "Webcam", "Вебкамера", "摄像头", "Webcam", "Caméra", "Kamera"),
+                            tr(lang, "Web URL", "Веб-URL", "网页链接", "Web-URL", "URL Web", "URL Web"),
+                            tr(lang, "Image / GIF", "Картинка / GIF", "图片 / GIF", "Bild / GIF", "Image / GIF", "Obraz / GIF")
+                        };
+                        ImGui::SetNextItemWidth(-1.0f);
+                        if (ImGui::Combo("##LvSrcType", &state->camera_source_type, lv_sources, 3)) {
+                            state->action_settings_changed = true;
+                        }
+
+                        if (state->camera_source_type == 0) {
+                            if (state->camera_device_count > 0 && state->camera_device_names) {
+                                ImGui::SetNextItemWidth(-1.0f);
+                                if (ImGui::Combo("##LvCamDev", &state->camera_device_index, state->camera_device_names, state->camera_device_count)) {
+                                    state->action_settings_changed = true;
+                                }
+                            } else {
+                                ImGui::TextDisabled("%s", tr(lang, "No webcam detected", "Камеру не знайдено", "未检测到摄像头", "Keine Webcam gefunden", "Aucune caméra", "Brak kamery"));
+                            }
+                        } else {
+                            ImGui::SetNextItemWidth(-1.0f);
+                            if (ImGui::InputText("##LvUrl", state->camera_web_url, sizeof(state->camera_web_url))) {
+                                state->action_settings_changed = true;
+                            }
+                            if (ImGui::SmallButton(tr(lang, "Browse...##Lv", "Файл...##Lv", "浏览...##Lv", "Datei...##Lv", "Fichier...##Lv", "Plik...##Lv"))) {
+                                if (pick_overlay_file_dialog(state->camera_web_url, sizeof(state->camera_web_url), g_hWnd)) {
+                                    state->camera_source_type = 2;
+                                    state->action_settings_changed = true;
+                                    camera_engine_reload_web();
+                                }
+                            }
+                            ImGui::SameLine();
+                            if (ImGui::SmallButton(tr(lang, "Load##Lv", "Завантажити##Lv", "加载##Lv", "Laden##Lv", "Charger##Lv", "Wczytaj##Lv"))) {
+                                state->action_settings_changed = true;
+                                camera_engine_reload_web();
+                            }
+                        }
+
+                        ImGui::Spacing();
+                        ImGui::TextDisabled("%s", tr(lang, "Quick Position (or drag on preview):", "Позиція (або тягніть мишкою):", "快速位置（或直接拖动）:", "Position (oder ziehen):", "Position (ou glisser) :", "Pozycja (lub przeciągnij):"));
+                        const int snap_map[9] = { 3, 5, 2, 6, 8, 7, 1, 4, 0 };
+                        const char* snap_lbls[9] = { "TL", "T", "TR", "L", "Free", "R", "BL", "B", "BR" };
+                        float gb_w = (ImGui::GetContentRegionAvail().x - 12.0f) / 3.0f;
+                        for (int gi = 0; gi < 9; gi++) {
+                            if (gi % 3 != 0) ImGui::SameLine();
+                            bool active_pos = (state->camera_position == snap_map[gi]);
+                            if (active_pos) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.14f, 0.50f, 0.92f, 1.00f));
+                            char bid[24];
+                            snprintf(bid, sizeof(bid), "%s##LvPos%d", snap_lbls[gi], gi);
+                            if (ImGui::Button(bid, ImVec2(gb_w, 24.0f))) {
+                                state->camera_position = snap_map[gi];
+                                if (snap_map[gi] == 8) {
+                                    state->camera_pos_x = 0.5f;
+                                    state->camera_pos_y = 0.5f;
+                                }
+                                state->action_settings_changed = true;
+                            }
+                            if (active_pos) ImGui::PopStyleColor();
+                        }
+
+                        ImGui::Spacing();
+                        ImGui::Separator();
+                        ImGui::Spacing();
+
+                        const char* lv_shapes[3] = {
+                            tr(lang, "Rectangle", "Прямокутник", "矩形", "Rechteck", "Rectangle", "Prostokąt"),
+                            tr(lang, "Rounded", "Закруглена", "圆角", "Abgerundet", "Arrondi", "Zaokrąglony"),
+                            tr(lang, "Circle Avatar", "Кругла", "圆形", "Kreis", "Cercle", "Koło")
+                        };
+                        ImGui::SetNextItemWidth(-1.0f);
+                        if (ImGui::Combo("##LvShape", &state->camera_shape, lv_shapes, 3)) {
+                            state->action_settings_changed = true;
+                        }
+
+                        int sz_pct = (int)(state->camera_size_pct * 100.0f + 0.5f);
+                        ImGui::SetNextItemWidth(-1.0f);
+                        if (ImGui::SliderInt("##LvSize", &sz_pct, 8, 65, tr(lang, "Size: %d%%", "Розмір: %d%%", "大小: %d%%", "Größe: %d%%", "Taille : %d%%", "Rozmiar: %d%%"))) {
+                            state->camera_size_pct = (float)sz_pct / 100.0f;
+                            state->action_settings_changed = true;
+                        }
+                        int op_pct = (int)(state->camera_opacity * 100.0f + 0.5f);
+                        ImGui::SetNextItemWidth(-1.0f);
+                        if (ImGui::SliderInt("##LvOpacity", &op_pct, 20, 100, tr(lang, "Opacity: %d%%", "Прозорість: %d%%", "透明度: %d%%", "Deckkraft: %d%%", "Opacité : %d%%", "Krycie: %d%%"))) {
+                            state->camera_opacity = (float)op_pct / 100.0f;
+                            state->action_settings_changed = true;
+                        }
+                        if (state->camera_shape == 1) {
+                            ImGui::SetNextItemWidth(-1.0f);
+                            if (ImGui::SliderFloat("##LvRad", &state->camera_corner_radius, 0.0f, 48.0f, tr(lang, "Roundness: %.0f px", "Закруглення: %.0f px", "圆角: %.0f px", "Rundung: %.0f px", "Arrondi : %.0f px", "Zaokrąglenie: %.0f px"))) {
+                                state->action_settings_changed = true;
+                            }
+                        }
+
+                        if (ImGui::Checkbox(tr(lang, "Mirror H##Lv", "Дзеркало##Lv", "水平镜像##Lv", "Spiegeln##Lv", "Miroir H##Lv", "Lustro##Lv"), &state->camera_mirror)) {
+                            state->action_settings_changed = true;
+                        }
+                        ImGui::SameLine();
+                        if (ImGui::Checkbox(tr(lang, "Flip V##Lv", "Переворот##Lv", "垂直翻转##Lv", "Vertikal##Lv", "Retourner##Lv", "Obróć V##Lv"), &state->camera_flip_vertical)) {
+                            state->action_settings_changed = true;
+                        }
+                        if (ImGui::Checkbox(tr(lang, "Neon Glow##Lv", "Неонове світіння##Lv", "霓虹光晕##Lv", "Neon-Glow##Lv", "Lueur néon##Lv", "Poświata neon##Lv"), &state->camera_glow)) {
+                            state->action_settings_changed = true;
+                        }
+
+                        ImGui::SetNextItemWidth(-1.0f);
+                        if (ImGui::SliderFloat("##LvBorder", &state->camera_border_thickness, 0.0f, 10.0f, tr(lang, "Border: %.0f px", "Рамка: %.0f px", "边框: %.0f px", "Rahmen: %.0f px", "Bordure : %.0f px", "Ramka: %.0f px"))) {
+                            state->action_settings_changed = true;
+                        }
+                        float bcol[4] = {
+                            ((state->camera_border_color >> 24) & 0xFF) / 255.0f,
+                            ((state->camera_border_color >> 16) & 0xFF) / 255.0f,
+                            ((state->camera_border_color >> 8) & 0xFF) / 255.0f,
+                            (state->camera_border_color & 0xFF) / 255.0f
+                        };
+                        if (ImGui::ColorEdit4(tr(lang, "Border Color##Lv", "Колір рамки##Lv", "边框颜色##Lv", "Rahmenfarbe##Lv", "Couleur bordure##Lv", "Kolor ramki##Lv"), bcol, ImGuiColorEditFlags_NoInputs)) {
+                            state->camera_border_color = ((uint32_t)(bcol[0] * 255.0f) << 24) | ((uint32_t)(bcol[1] * 255.0f) << 16) | ((uint32_t)(bcol[2] * 255.0f) << 8) | (uint32_t)(bcol[3] * 255.0f);
+                            state->action_settings_changed = true;
+                        }
+
+                        ImGui::Spacing();
+                        ImGui::Separator();
+                        ImGui::Spacing();
+
+                        ImGui::TextDisabled("%s", tr(lang, "Live Filters & Enhancement:", "Фільтри та якість (Live):", "实时滤镜与画质:", "Live-Filter & Bild:", "Filtres en direct :", "Filtry na żywo:"));
+                        const char* lv_filters[6] = {
+                            tr(lang, "Original", "Оригінал", "原画", "Original", "Original", "Oryginał"),
+                            tr(lang, "Warm Studio", "Теплий", "暖色", "Warm", "Chaud", "Ciepły"),
+                            tr(lang, "Cool Crisp", "Холодний", "冷色", "Kühl", "Froid", "Chłodny"),
+                            tr(lang, "Cinema Teal", "Кіно", "电影感", "Kino", "Cinéma", "Kino"),
+                            tr(lang, "B&W Noir", "Ч/Б", "黑白", "S/W", "N&B", "Cz-B"),
+                            tr(lang, "Vivid Pop", "Яскравий", "鲜艳", "Lebhaft", "Vif", "Żywy")
+                        };
+                        ImGui::SetNextItemWidth(-1.0f);
+                        if (ImGui::Combo("##LvFilter", &state->camera_color_filter, lv_filters, 6)) {
+                            state->action_settings_changed = true;
+                        }
+                        ImGui::SetNextItemWidth(-1.0f);
+                        if (ImGui::SliderFloat("##LvBright", &state->camera_brightness, -0.5f, 0.5f, tr(lang, "Brightness: %+.2f", "Яскравість: %+.2f", "亮度: %+.2f", "Helligkeit: %+.2f", "Luminosité : %+.2f", "Jasność: %+.2f"))) {
+                            state->action_settings_changed = true;
+                        }
+                        ImGui::SetNextItemWidth(-1.0f);
+                        if (ImGui::SliderFloat("##LvCont", &state->camera_contrast, 0.5f, 1.8f, tr(lang, "Contrast: %.2f", "Контраст: %.2f", "对比度: %.2f", "Kontrast: %.2f", "Contraste : %.2f", "Kontrast: %.2f"))) {
+                            state->action_settings_changed = true;
+                        }
+                        ImGui::SetNextItemWidth(-1.0f);
+                        if (ImGui::SliderFloat("##LvSat", &state->camera_saturation, 0.0f, 2.0f, tr(lang, "Saturation: %.2f", "Насиченість: %.2f", "饱和度: %.2f", "Sättigung: %.2f", "Saturation : %.2f", "Nasycenie: %.2f"))) {
+                            state->action_settings_changed = true;
+                        }
+                        ImGui::SetNextItemWidth(-1.0f);
+                        if (ImGui::SliderFloat("##LvSharp", &state->camera_sharpness, 0.0f, 1.0f, tr(lang, "Sharpness: %.2f", "Різкість: %.2f", "锐度: %.2f", "Schärfe: %.2f", "Netteté : %.2f", "Ostrość: %.2f"))) {
+                            state->action_settings_changed = true;
+                        }
+                        ImGui::SetNextItemWidth(-1.0f);
+                        if (ImGui::SliderFloat("##LvDenoise", &state->camera_denoise, 0.0f, 1.0f, tr(lang, "Denoise: %.2f", "Шумодав: %.2f", "降噪: %.2f", "Rauschfilter: %.2f", "Débruitage : %.2f", "Odszumianie: %.2f"))) {
+                            state->action_settings_changed = true;
+                        }
+                        ImGui::SetNextItemWidth(-1.0f);
+                        if (ImGui::SliderFloat("##LvVig", &state->camera_vignette, 0.0f, 1.0f, tr(lang, "Vignette: %.2f", "Віньєтка: %.2f", "暗角: %.2f", "Vignette: %.2f", "Vignette : %.2f", "Winieta: %.2f"))) {
+                            state->action_settings_changed = true;
+                        }
+                        if (ImGui::Checkbox(tr(lang, "Chroma Key (Green Screen)##Lv", "Хромакей (Зелений фон)##Lv", "绿幕抠像##Lv", "Chroma-Key##Lv", "Incrustation verte##Lv", "Chroma Key##Lv"), &state->camera_chroma_key)) {
+                            state->action_settings_changed = true;
+                        }
+                        if (ImGui::SmallButton(tr(lang, "Reset Filters##Lv", "Скинути фільтри##Lv", "重置滤镜##Lv", "Filter zurücksetzen##Lv", "Réinitialiser##Lv", "Resetuj filtry##Lv"))) {
+                            state->camera_brightness = 0.0f;
+                            state->camera_contrast = 1.0f;
+                            state->camera_saturation = 1.0f;
+                            state->camera_sharpness = 0.25f;
+                            state->camera_denoise = 0.25f;
+                            state->camera_color_filter = 0;
+                            state->camera_vignette = 0.0f;
+                            state->camera_chroma_key = false;
+                            state->action_settings_changed = true;
+                        }
+                    }
+                    ImGui::EndChild();
+                    ImGui::PopStyleColor();
                 }
             }
             ImGui::EndChild();
@@ -4110,6 +4674,9 @@ tr(lang, "MOV (*.mov - Video Editing / QuickTime)", "MOV (*.mov - Монтаж �
                         ImGui::Separator();
                         ImGui::Spacing();
 
+                        ImGui::TextColored(ImVec4(0.24f, 0.72f, 1.00f, 1.00f), "%s",
+                            tr(lang, "Software Updates:", "Оновлення програми:", "软件更新:", "Programm-Updates:", "Mises à jour :", "Aktualizacje programu:"));
+                        ImGui::Spacing();
                         ImGui::TextColored(ImVec4(0.35f, 0.88f, 0.55f, 1.00f),
                             "%s: v" LIFESCREEN_VERSION,
                             tr(lang,
@@ -4119,6 +4686,46 @@ tr(lang, "MOV (*.mov - Video Editing / QuickTime)", "MOV (*.mov - Монтаж �
                                 "Aktuelle Programmversion",
                                 "Version actuelle de l'application",
                                 "Aktualna wersja programu"));
+
+                        LONG set_u_st = InterlockedCompareExchange(&g_updateState, 0, 0);
+                        LONG set_u_pct = InterlockedCompareExchange(&g_updateProgressPct, 0, 0);
+                        if (g_latestVersion[0] != '\0') {
+                            ImGui::Text("%s: v%s",
+                                tr(lang, "Latest Version on GitHub", "Остання версія на GitHub", "GitHub 最新版本", "Neueste Version auf GitHub", "Dernière version sur GitHub", "Najnowsza wersja na GitHub"),
+                                g_latestVersion);
+                        } else if (set_u_st == 1) {
+                            ImGui::TextDisabled("%s", tr(lang, "Checking GitHub releases...", "Перевірка релізів GitHub...", "正在检查 GitHub 版本...", "Suche nach Updates...", "Vérification en cours...", "Sprawdzanie aktualizacji..."));
+                        }
+
+                        ImGui::Spacing();
+                        if (ImGui::Button(ic("\xEE\x9C\xAC", tr(lang, "Check for Updates", "Перевірити оновлення", "检查更新", "Nach Updates suchen", "Vérifier les mises à jour", "Sprawdź aktualizacje")))) {
+                            start_update_check();
+                        }
+                        if (set_u_st == 3) {
+                            ImGui::SameLine();
+                            char btn_up[64];
+                            snprintf(btn_up, sizeof(btn_up), "%s v%s", tr(lang, "Download & Install", "Оновити до", "下载并更新", "Update installieren", "Installer", "Zainstaluj"), g_latestVersion);
+                            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.12f, 0.62f, 0.36f, 1.00f));
+                            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.16f, 0.74f, 0.44f, 1.00f));
+                            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
+                            if (ImGui::Button(ic("\xEE\xA2\x96", btn_up))) {
+                                start_update_download();
+                            }
+                            ImGui::PopStyleColor(3);
+                        } else if (set_u_st == 4) {
+                            ImGui::Spacing();
+                            char pbuf[32];
+                            snprintf(pbuf, sizeof(pbuf), "%ld%%", (long)set_u_pct);
+                            ImGui::ProgressBar((float)set_u_pct / 100.0f, ImVec2(260.0f, 18.0f), pbuf);
+                        } else if (set_u_st == 2) {
+                            ImGui::SameLine();
+                            ImGui::TextColored(ImVec4(0.24f, 0.84f, 0.48f, 1.00f), "%s",
+                                tr(lang, "You are up to date!", "У вас остання версія!", "已是最新版本！", "Auf dem neuesten Stand!", "Vous êtes à jour !", "Masz najnowszą wersję!"));
+                        } else if (set_u_st == 6) {
+                            ImGui::SameLine();
+                            ImGui::TextColored(ImVec4(0.96f, 0.65f, 0.20f, 1.00f), "%s",
+                                tr(lang, "Could not reach GitHub", "Не вдалося перевірити GitHub", "无法连接 GitHub", "GitHub nicht erreichbar", "Impossible de joindre GitHub", "Nie udało się połączyć z GitHub"));
+                        }
                     }
                     ImGui::EndChild();
                     ImGui::PopStyleColor();
@@ -4135,6 +4742,42 @@ tr(lang, "MOV (*.mov - Video Editing / QuickTime)", "MOV (*.mov - Монтаж �
     }
 
     ImGui::End();
+
+    if (g_toastVisible) {
+        if ((int32_t)(GetTickCount() - g_toastUntilTick) >= 0) {
+            g_toastVisible = false;
+        } else {
+            float tw = 370.0f;
+            float th = 76.0f;
+            ImGui::SetNextWindowPos(ImVec2((float)win_w - tw - 18.0f, (float)win_h - th - 18.0f), ImGuiCond_Always);
+            ImGui::SetNextWindowSize(ImVec2(tw, th), ImGuiCond_Always);
+            ImGui::PushStyleColor(ImGuiCol_WindowBg, g_uiTheme == 2 ? ImVec4(0.98f, 0.99f, 1.00f, 0.98f) : ImVec4(0.08f, 0.13f, 0.19f, 0.97f));
+            ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.18f, 0.78f, 0.46f, 0.95f));
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.5f);
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 10.0f);
+            ImGui::Begin("##SavedToast", NULL,
+                ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing);
+            ImGui::TextColored(ImVec4(0.20f, 0.86f, 0.50f, 1.00f), "%s",
+                ic("\xEE\xA2\xB7", tr(lang, "Video Saved! Click to open folder", "Відео збережено! Клікніть, щоб відкрити теку", "视频已保存！点击打开文件夹", "Video gespeichert! Klicken zum Öffnen", "Vidéo enregistrée ! Cliquer pour ouvrir", "Wideo zapisane! Kliknij, aby otworzyć")));
+            ImGui::SameLine(tw - 34.0f);
+            if (ImGui::SmallButton("X##CloseToast")) {
+                g_toastVisible = false;
+            }
+            char sub_line[200];
+            snprintf(sub_line, sizeof(sub_line), "%s  (%.1f MB)", g_toastFilename[0] ? g_toastFilename : "recording", g_toastSizeMb);
+            ImGui::TextDisabled("%s", sub_line);
+            if (ImGui::IsWindowHovered() && !ImGui::IsAnyItemHovered()) {
+                ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+                    reveal_file_in_explorer(g_toastPath, state->output_dir);
+                    g_toastVisible = false;
+                }
+            }
+            ImGui::End();
+            ImGui::PopStyleVar(2);
+            ImGui::PopStyleColor(2);
+        }
+    }
 
     bool should_enable_preview = preview_tab_active && !g_previewPaused && !(g_hWnd && IsIconic(g_hWnd));
     if (!should_enable_preview && g_previewEnabled) {
@@ -4183,6 +4826,15 @@ void imgui_window_destroy(void) {
         WaitForSingleObject(g_micTestThread, 500);
         CloseHandle(g_micTestThread);
         g_micTestThread = NULL;
+    }
+    if (g_trayIconAdded && g_hWnd) {
+        NOTIFYICONDATAW nid;
+        ZeroMemory(&nid, sizeof(nid));
+        nid.cbSize = sizeof(nid);
+        nid.hWnd = g_hWnd;
+        nid.uID = 1001;
+        Shell_NotifyIconW(NIM_DELETE, &nid);
+        g_trayIconAdded = false;
     }
     if (g_hOverlayWnd) {
         DestroyWindow(g_hOverlayWnd);
