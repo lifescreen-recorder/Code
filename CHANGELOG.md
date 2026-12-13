@@ -1,3 +1,8 @@
+## [v0.1.5] - 2026-12-13
+
+### Changes:
+* feat(ui): add Live Webcam Studio panel, GitHub auto-updater with version display, and clickable recording-saved notifications ([12643a7](https://github.com/lifescreen-recorder/Code/commit/12643a7cf996a0d9ddb138fcc6397ccfd129c433)) by @BANSAFAn
+
 ## [v0.1.4] - 2026-12-11
 
 ### Changes:
