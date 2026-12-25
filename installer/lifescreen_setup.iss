@@ -30,7 +30,7 @@ WizardImageFile=..\resources\installer_banner.bmp
 WizardSmallImageFile=..\resources\installer_small.bmp
 
 ; Modern compression
-Compression=lzma2/max
+Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
 WizardResizable=no

@@ -75,7 +75,9 @@ jobs:
       - name: Build LifeScreen (ReleaseFast)
         run: |
           zig build -Doptimize=ReleaseFast
-          Copy-Item vendor\ffmpeg\bin\*.dll zig-out\bin\ -Force
+          foreach ($pat in @("avcodec-*.dll", "avformat-*.dll", "avutil-*.dll", "swresample-*.dll", "swscale-*.dll")) {
+            Copy-Item "vendor\ffmpeg\bin\$pat" zig-out\bin\ -Force
+          }
           if (-not (Test-Path zig-out\bin\resources)) { New-Item -ItemType Directory -Path zig-out\bin\resources }
           Copy-Item resources\* zig-out\bin\resources\ -Force
 

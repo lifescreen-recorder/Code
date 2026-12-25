@@ -1262,6 +1262,18 @@ static ImVec4 theme_card_bg(void) {
     return ImVec4(0.08f, 0.11f, 0.15f, 1.00f);
 }
 
+static ImVec4 theme_accent_color(void) {
+    if (g_uiTheme == 2) return ImVec4(0.11f, 0.36f, 0.88f, 1.00f);
+    if (g_uiTheme == 1) return ImVec4(0.68f, 0.44f, 1.00f, 1.00f);
+    return ImVec4(0.22f, 0.72f, 1.00f, 1.00f);
+}
+
+static ImVec4 theme_section_color(void) {
+    if (g_uiTheme == 2) return ImVec4(0.12f, 0.18f, 0.30f, 1.00f);
+    if (g_uiTheme == 1) return ImVec4(0.88f, 0.84f, 0.98f, 1.00f);
+    return ImVec4(0.82f, 0.88f, 0.96f, 1.00f);
+}
+
 static void sync_dwm_titlebar_theme(HWND hwnd, bool dark) {
     if (!hwnd) return;
     BOOL use_dark = dark ? TRUE : FALSE;
@@ -1286,11 +1298,14 @@ static void apply_studio_theme(int theme_idx) {
     style.ChildBorderSize   = 1.0f;
     style.FrameBorderSize   = 1.0f;
     style.PopupBorderSize   = 1.0f;
+    style.GrabMinSize       = 10.0f;
+    style.ScrollbarSize     = 12.0f;
 
     style.WindowPadding     = ImVec2(14.0f, 12.0f);
     style.FramePadding      = ImVec2(10.0f, 6.0f);
     style.ItemSpacing       = ImVec2(8.0f, 7.0f);
     style.ItemInnerSpacing  = ImVec2(6.0f, 5.0f);
+    style.CellPadding       = ImVec2(8.0f, 5.0f);
 
     if (g_uiTheme == 2) {
         colors[ImGuiCol_Text]                  = ImVec4(0.08f, 0.11f, 0.18f, 1.00f);
@@ -1709,8 +1724,19 @@ static void draw_led_vu_meter(const char* id, float level, bool enabled, float w
     ImDrawList* dl = ImGui::GetWindowDrawList();
     float clamped = enabled ? (level < 0.0f ? 0.0f : (level > 1.0f ? 1.0f : level)) : 0.0f;
 
-    dl->AddRectFilled(p0, p1, IM_COL32(15, 20, 27, 255), 5.0f);
-    dl->AddRect(p0, p1, IM_COL32(40, 49, 61, 255), 5.0f, 0, 1.0f);
+    ImU32 meter_bg = ImGui::ColorConvertFloat4ToU32(ImGui::GetStyleColorVec4(ImGuiCol_FrameBg));
+    ImU32 meter_bd = ImGui::ColorConvertFloat4ToU32(ImGui::GetStyleColorVec4(ImGuiCol_Border));
+    ImU32 meter_txt = enabled
+        ? ImGui::ColorConvertFloat4ToU32(ImGui::GetStyleColorVec4(ImGuiCol_Text))
+        : ImGui::ColorConvertFloat4ToU32(ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+    ImU32 seg_col = ImGui::ColorConvertFloat4ToU32(ImVec4(
+        ImGui::GetStyleColorVec4(ImGuiCol_ChildBg).x,
+        ImGui::GetStyleColorVec4(ImGuiCol_ChildBg).y,
+        ImGui::GetStyleColorVec4(ImGuiCol_ChildBg).z,
+        0.65f));
+
+    dl->AddRectFilled(p0, p1, meter_bg, 6.0f);
+    dl->AddRect(p0, p1, meter_bd, 6.0f, 0, 1.0f);
 
     float pad = 3.0f;
     float inner_w = width - pad * 2.0f;
@@ -1723,35 +1749,35 @@ static void draw_led_vu_meter(const char* id, float level, bool enabled, float w
 
         float w1 = (fill_w < g_end) ? fill_w : g_end;
         if (w1 > 0.5f) {
-            dl->AddRectFilled(ImVec2(p0.x + pad, y0), ImVec2(p0.x + pad + w1, y1), IM_COL32(46, 204, 113, 255), 3.0f);
+            dl->AddRectFilled(ImVec2(p0.x + pad, y0), ImVec2(p0.x + pad + w1, y1), IM_COL32(34, 197, 94, 235), 3.0f);
         }
         if (fill_w > g_end) {
             float x_start = p0.x + pad + g_end;
             float w2 = ((fill_w < a_end) ? fill_w : a_end) - g_end;
             if (w2 > 0.5f) {
-                dl->AddRectFilled(ImVec2(x_start, y0), ImVec2(x_start + w2, y1), IM_COL32(241, 196, 15, 255), 2.0f);
+                dl->AddRectFilled(ImVec2(x_start, y0), ImVec2(x_start + w2, y1), IM_COL32(234, 179, 8, 240), 2.0f);
             }
         }
         if (fill_w > a_end) {
             float x_start = p0.x + pad + a_end;
             float w3 = fill_w - a_end;
             if (w3 > 0.5f) {
-                dl->AddRectFilled(ImVec2(x_start, y0), ImVec2(x_start + w3, y1), IM_COL32(231, 76, 60, 255), 2.0f);
+                dl->AddRectFilled(ImVec2(x_start, y0), ImVec2(x_start + w3, y1), IM_COL32(239, 68, 68, 245), 2.0f);
             }
         }
     }
 
-    int segs = 8;
+    int segs = 10;
     for (int s = 1; s < segs; s++) {
         float sx = p0.x + pad + (inner_w * (float)s / (float)segs);
-        dl->AddLine(ImVec2(sx, p0.y + 2.0f), ImVec2(sx, p1.y - 2.0f), IM_COL32(15, 20, 27, 170), 1.0f);
+        dl->AddLine(ImVec2(sx, p0.y + 2.0f), ImVec2(sx, p1.y - 2.0f), seg_col, 1.0f);
     }
 
     char pct_buf[16];
     snprintf(pct_buf, sizeof(pct_buf), "%d%%", (int)(clamped * 100.0f + 0.5f));
     ImVec2 tsz = ImGui::CalcTextSize(pct_buf);
     ImVec2 tpos = ImVec2(p0.x + (width - tsz.x) * 0.5f, p0.y + (height - tsz.y) * 0.5f);
-    dl->AddText(tpos, enabled ? IM_COL32(235, 242, 250, 230) : IM_COL32(115, 125, 140, 180), pct_buf);
+    dl->AddText(tpos, meter_txt, pct_buf);
 
     ImGui::PopID();
 }
@@ -1766,22 +1792,24 @@ static void draw_telemetry_badge(const char* id, const char* label, const char* 
     ImU32 bg_col = ImGui::ColorConvertFloat4ToU32(ImGui::GetStyleColorVec4(ImGuiCol_FrameBg));
     ImU32 bd_col = ImGui::ColorConvertFloat4ToU32(ImGui::GetStyleColorVec4(ImGuiCol_Border));
     ImU32 lbl_col = ImGui::ColorConvertFloat4ToU32(ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-    dl->AddRectFilled(p0, p1, bg_col, 8.0f);
-    dl->AddRect(p0, p1, bd_col, 8.0f, 0, 1.0f);
+    dl->AddRectFilled(p0, p1, bg_col, 9.0f);
+    dl->AddRect(p0, p1, bd_col, 9.0f, 0, 1.0f);
 
     ImU32 acc_u32 = ImGui::ColorConvertFloat4ToU32(accent_col);
-    dl->AddRectFilled(ImVec2(p0.x + 3.0f, p0.y + 6.0f), ImVec2(p0.x + 6.5f, p1.y - 6.0f), acc_u32, 2.0f);
+    ImU32 acc_soft = ImGui::ColorConvertFloat4ToU32(ImVec4(accent_col.x, accent_col.y, accent_col.z, 0.14f));
+    dl->AddRectFilled(ImVec2(p0.x + 1.0f, p0.y + 1.0f), ImVec2(p0.x + 9.0f, p1.y - 1.0f), acc_soft, 8.0f, ImDrawFlags_RoundCornersLeft);
+    dl->AddRectFilled(ImVec2(p0.x + 3.0f, p0.y + 7.0f), ImVec2(p0.x + 6.5f, p1.y - 7.0f), acc_u32, 2.0f);
 
     ImVec2 lsz = ImGui::CalcTextSize(label);
     ImVec2 vsz = ImGui::CalcTextSize(value);
-    if (lsz.x + vsz.x + 28.0f <= width && height < 44.0f) {
-        float tx = p0.x + 13.0f;
+    if (lsz.x + vsz.x + 30.0f <= width && height < 44.0f) {
+        float tx = p0.x + 14.0f;
         float ty = p0.y + (height - vsz.y) * 0.5f;
         dl->AddText(ImVec2(tx, ty), lbl_col, label);
         dl->AddText(ImVec2(tx + lsz.x + 6.0f, ty), acc_u32, value);
     } else {
-        dl->AddText(ImVec2(p0.x + 13.0f, p0.y + 5.0f), lbl_col, label);
-        dl->AddText(ImVec2(p0.x + 13.0f, p0.y + height - vsz.y - 5.0f), acc_u32, value);
+        dl->AddText(ImVec2(p0.x + 14.0f, p0.y + 5.0f), lbl_col, label);
+        dl->AddText(ImVec2(p0.x + 14.0f, p0.y + height - vsz.y - 5.0f), acc_u32, value);
     }
 
     ImGui::PopID();
@@ -1903,7 +1931,7 @@ static void render_camera_controls(UiState* state, int lang) {
         tr(lang, "Web URL / PNG / Animated GIF Overlay", "Веб-ресурс URL / PNG / GIF Оверлей", "网页图片 URL / PNG / GIF 动图", "Web-URL / PNG / Animiertes GIF", "URL Web / PNG / GIF animé", "Zasób Web URL / PNG / GIF")
     };
 
-    ImGui::TextColored(ImVec4(0.80f, 0.85f, 0.95f, 1.00f), "%s",
+    ImGui::TextColored(theme_section_color(), "%s",
         tr(lang, "Camera / Media Source:", "Джерело камери / медіа:", "信号源类型:", "Quelle:", "Source :", "Źródło:"));
     if (ImGui::Combo("##CamSourceType", &state->camera_source_type, source_types, 3)) {
         state->action_settings_changed = true;
@@ -1959,7 +1987,7 @@ static void render_camera_controls(UiState* state, int lang) {
     ImGui::Separator();
     ImGui::Spacing();
 
-    ImGui::TextColored(ImVec4(0.80f, 0.85f, 0.95f, 1.00f), "%s",
+    ImGui::TextColored(theme_section_color(), "%s",
         tr(lang, "Position (Snap or Drag on Live Preview):", "Розташування (Швидкі кнопки або тягни мишкою у Перегляді):", "位置 (快捷对齐或在实时预览中鼠标拖动):", "Position (Schnellwahl oder in Vorschau ziehen):", "Position (Grille rapide ou glisser dans l'aperçu) :", "Pozycja (Siatka lub przeciągnij myszką w Podglądzie):"));
 
     const int grid_map[3][3] = {
@@ -2035,7 +2063,7 @@ static void render_camera_controls(UiState* state, int lang) {
         tr(lang, "Circle / Streamer Facecam", "Коло (Фейскам стримера)", "圆形 (主播面部摄像头)", "Kreis (Streamer-Facecam)", "Cercle (Facecam de streamer)", "Koło (Kamera twarzy streamera)")
     };
 
-    ImGui::TextColored(ImVec4(0.80f, 0.85f, 0.95f, 1.00f), "%s",
+    ImGui::TextColored(theme_section_color(), "%s",
         tr(lang, "Shape & Border:", "Форма та Рамка:", "形状与边框:", "Form & Rahmen:", "Forme & Bordure :", "Kształt i Ramka:"));
     if (ImGui::Combo("##CamShape", &state->camera_shape, shapes, 3)) {
         state->action_settings_changed = true;
@@ -2428,6 +2456,13 @@ void imgui_window_render_ui(UiState* state) {
 
     {
         ImVec2 hdr_start = ImGui::GetCursorScreenPos();
+        ImDrawList* hbg = ImGui::GetWindowDrawList();
+        ImVec2 h_p0 = ImVec2(hdr_start.x - 6.0f, hdr_start.y - 6.0f);
+        ImVec2 h_p1 = ImVec2((float)win_w - 8.0f, hdr_start.y + 28.0f);
+        ImU32 h_fill = ImGui::ColorConvertFloat4ToU32(theme_card_bg());
+        ImU32 h_edge = ImGui::ColorConvertFloat4ToU32(ImGui::GetStyleColorVec4(ImGuiCol_Border));
+        hbg->AddRectFilled(h_p0, h_p1, h_fill, 9.0f);
+        hbg->AddRect(h_p0, h_p1, h_edge, 9.0f, 0, 1.0f);
         ImGui::TextColored(g_uiTheme == 2 ? ImVec4(0.11f, 0.36f, 0.88f, 1.00f) : ImVec4(0.22f, 0.74f, 0.98f, 1.00f), "%s", ic("\xEE\x9F\x88", "LifeScreen"));
         ImGui::SameLine();
         ImGui::TextColored(ImVec4(0.20f, 0.82f, 0.50f, 1.00f), "v" LIFESCREEN_VERSION);
@@ -3109,7 +3144,8 @@ void imgui_window_render_ui(UiState* state) {
                 float a_inner_w = ImGui::GetContentRegionAvail().x;
                 float btn_h = (h_row3 > 200.0f) ? 48.0f : 42.0f;
                 if (!is_recording) {
-                    ImGui::SetCursorPosX((total_w - 420.0f) * 0.5f);
+                    float rec_btn_w = (a_inner_w < 440.0f) ? (a_inner_w - 20.0f) : 420.0f;
+                    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (a_inner_w - rec_btn_w) * 0.5f);
                     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.86f, 0.16f, 0.25f, 1.00f));
                     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.95f, 0.24f, 0.33f, 1.00f));
                     ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.72f, 0.12f, 0.20f, 1.00f));
@@ -3122,12 +3158,13 @@ void imgui_window_render_ui(UiState* state) {
                             "AUFNAHME STARTEN (F9)",
                             "DÉMARRER L'ENREGISTREMENT (F9)",
                             "ROZPOCZNIJ NAGRYWANIE (F9)")),
-                        ImVec2(420, btn_h))) {
+                        ImVec2(rec_btn_w, btn_h))) {
                         state->action_start_requested = true;
                     }
                     ImGui::PopStyleColor(4);
                 } else {
-                    ImGui::SetCursorPosX((total_w - 470.0f) * 0.5f);
+                    float pair_w = 270.0f + spacing_x + 190.0f;
+                    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (a_inner_w - pair_w) * 0.5f);
                     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.82f, 0.20f, 0.26f, 1.00f));
                     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.92f, 0.28f, 0.34f, 1.00f));
                     ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.68f, 0.14f, 0.20f, 1.00f));
@@ -3166,8 +3203,8 @@ void imgui_window_render_ui(UiState* state) {
                             : tr(lang, "[RECORDING]", "[ЗАПИС ТРИВАЄ]", "[正在录制]", "[AUFNAHME LÄUFT]", "[ENREGISTREMENT]", "[NAGRYWANIE]"))
                         : tr(lang, "[READY]", "[ГОТОВИЙ ДО ЗАПИСУ]", "[准备就绪]", "[AUFNAHMEBEREIT]", "[PRÊT À ENREGISTRER]", "[GOTOWY DO NAGRYWANIA]"));
                 ImVec2 t_sz = ImGui::CalcTextSize(timer_text);
-                ImGui::SetCursorPosX((total_w - t_sz.x) * 0.5f);
-                ImGui::TextColored(is_recording ? ImVec4(1.0f, 0.32f, 0.32f, 1.0f) : ImVec4(0.40f, 0.85f, 1.0f, 1.0f), "%s", timer_text);
+                ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (a_inner_w - t_sz.x) * 0.5f);
+                ImGui::TextColored(is_recording ? ImVec4(0.96f, 0.26f, 0.30f, 1.0f) : theme_accent_color(), "%s", timer_text);
 
                 ImGui::Spacing();
                 ImGui::Separator();
@@ -3667,7 +3704,7 @@ void imgui_window_render_ui(UiState* state) {
                     ImGui::PushStyleColor(ImGuiCol_ChildBg, theme_card_bg());
                     ImGui::BeginChild("VideoSettingsCard", ImVec2(0, 0), true);
                     {
-                        ImGui::TextColored(ImVec4(0.80f, 0.85f, 0.95f, 1.00f), "%s",
+                        ImGui::TextColored(theme_section_color(), "%s",
                             tr(lang,
                                 "Video & Resolution Settings:",
                                 "Параметри відео та роздільна здатність:",
@@ -3770,7 +3807,7 @@ void imgui_window_render_ui(UiState* state) {
                         ImGui::Separator();
                         ImGui::Spacing();
 
-                        ImGui::TextColored(ImVec4(0.80f, 0.85f, 0.95f, 1.00f), "%s",
+                        ImGui::TextColored(theme_section_color(), "%s",
                             tr(lang,
                                 "GPU Hardware Capabilities:",
                                 "Апаратні можливості GPU:",
@@ -4146,7 +4183,7 @@ tr(lang, "MOV (*.mov - Video Editing / QuickTime)", "MOV (*.mov - Монтаж �
                     ImGui::PushStyleColor(ImGuiCol_ChildBg, theme_card_bg());
                     ImGui::BeginChild("AudioSettingsCard", ImVec2(0, 0), true);
                     {
-                        ImGui::TextColored(ImVec4(0.80f, 0.85f, 0.95f, 1.00f), "%s",
+                        ImGui::TextColored(theme_section_color(), "%s",
                             tr(lang,
                                 "Audio Sources & Devices:",
                                 "Джерела аудіо та вибір пристроїв:",
@@ -4247,7 +4284,7 @@ tr(lang, "MOV (*.mov - Video Editing / QuickTime)", "MOV (*.mov - Монтаж �
                         ImGui::Separator();
                         ImGui::Spacing();
 
-                        ImGui::TextColored(ImVec4(0.80f, 0.85f, 0.95f, 1.00f), "%s",
+                        ImGui::TextColored(theme_section_color(), "%s",
                             tr(lang,
                                 "Additional Audio Sources:",
                                 "Додаткові джерела аудіо:",
@@ -4353,7 +4390,7 @@ tr(lang, "MOV (*.mov - Video Editing / QuickTime)", "MOV (*.mov - Монтаж �
                         ImGui::Separator();
                         ImGui::Spacing();
 
-                        ImGui::TextColored(ImVec4(0.80f, 0.85f, 0.95f, 1.00f), "%s",
+                        ImGui::TextColored(theme_section_color(), "%s",
                             tr(lang,
                                 "Voice Processing (Microphone):",
                                 "Обробка голосу (мікрофон):",
@@ -4452,7 +4489,7 @@ tr(lang, "MOV (*.mov - Video Editing / QuickTime)", "MOV (*.mov - Монтаж �
                         ImGui::Separator();
                         ImGui::Spacing();
 
-                        ImGui::TextColored(ImVec4(0.80f, 0.85f, 0.95f, 1.00f), "%s",
+                        ImGui::TextColored(theme_section_color(), "%s",
                             tr(lang,
                                 "Speakers / System Audio Filters:",
                                 "Фільтри динаміків / системного звуку:",
@@ -4583,7 +4620,7 @@ tr(lang, "MOV (*.mov - Video Editing / QuickTime)", "MOV (*.mov - Монтаж �
                     ImGui::PushStyleColor(ImGuiCol_ChildBg, theme_card_bg());
                     ImGui::BeginChild("HotkeysSettingsCard", ImVec2(0, 0), true);
                     {
-                        ImGui::TextColored(ImVec4(0.80f, 0.85f, 0.95f, 1.00f), "%s",
+                        ImGui::TextColored(theme_section_color(), "%s",
                             tr(lang, "Global Hotkeys:", "Глобальні комбінації клавіш:", "全局快捷键:", "Globale Tastenkürzel:", "Raccourcis globaux :", "Globalne skróty klawiszowe:"));
                         ImGui::Spacing();
 
@@ -4614,7 +4651,7 @@ tr(lang, "MOV (*.mov - Video Editing / QuickTime)", "MOV (*.mov - Монтаж �
                         ImGui::Separator();
                         ImGui::Spacing();
 
-                        ImGui::TextColored(ImVec4(0.80f, 0.85f, 0.95f, 1.00f), "%s",
+                        ImGui::TextColored(theme_section_color(), "%s",
                             tr(lang, "On-Screen Recording Overlay:", "Екранний оверлей-індикатор:", "屏幕录制状态悬浮窗:", "Bildschirm-Aufnahme-Overlay:", "Indicateur d'enregistrement à l'écran :", "Ekranowy wskaźnik nagrywania:"));
                         ImGui::Spacing();
 
@@ -4648,7 +4685,7 @@ tr(lang, "MOV (*.mov - Video Editing / QuickTime)", "MOV (*.mov - Монтаж �
                     ImGui::PushStyleColor(ImGuiCol_ChildBg, theme_card_bg());
                     ImGui::BeginChild("LangSettingsCard", ImVec2(0, 380), true);
                     {
-                        ImGui::TextColored(ImVec4(0.80f, 0.85f, 0.95f, 1.00f), "%s",
+                        ImGui::TextColored(theme_section_color(), "%s",
                             tr(lang,
                                 "Interface Language:",
                                 "Мова інтерфейсу:",
@@ -4799,7 +4836,8 @@ void imgui_window_present(void) {
     }
 
     ImGui::Render();
-    const float clear_color[4] = { 0.10f, 0.11f, 0.13f, 1.00f };
+    ImVec4 wbg = ImGui::GetStyleColorVec4(ImGuiCol_WindowBg);
+    const float clear_color[4] = { wbg.x, wbg.y, wbg.z, 1.00f };
     g_pd3dDeviceContext->OMSetRenderTargets(1, &g_mainRenderTargetView, NULL);
     g_pd3dDeviceContext->ClearRenderTargetView(g_mainRenderTargetView, clear_color);
     ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());

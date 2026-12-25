@@ -332,16 +332,15 @@ VideoEncoderContext* ffmpeg_encoder_create(const VideoEncoderConfig *cfg, Packet
         ctx->codec_ctx->pix_fmt = AV_PIX_FMT_YUV420P;
     }
 
-    // Rate control options
     if (cfg->rate_control == RC_CQP) {
         char qp_str[16];
-        snprintf(qp_str, sizeof(qp_str), "%u", cfg->quality_cqp ? cfg->quality_cqp : 23);
+        snprintf(qp_str, sizeof(qp_str), "%u", cfg->quality_cqp ? cfg->quality_cqp : 20);
         av_opt_set(ctx->codec_ctx->priv_data, "qp", qp_str, 0);
         av_opt_set(ctx->codec_ctx->priv_data, "cq", qp_str, 0);
         av_opt_set(ctx->codec_ctx->priv_data, "cqp", qp_str, 0);
     } else if (cfg->rate_control == RC_CRF) {
         char crf_str[16];
-        snprintf(crf_str, sizeof(crf_str), "%u", cfg->quality_cqp ? cfg->quality_cqp : 23);
+        snprintf(crf_str, sizeof(crf_str), "%u", cfg->quality_cqp ? cfg->quality_cqp : 20);
         av_opt_set(ctx->codec_ctx->priv_data, "crf", crf_str, 0);
         av_opt_set(ctx->codec_ctx->priv_data, "cq", crf_str, 0);
     } else if (cfg->rate_control == RC_CBR) {
@@ -349,12 +348,16 @@ VideoEncoderContext* ffmpeg_encoder_create(const VideoEncoderConfig *cfg, Packet
         ctx->codec_ctx->bit_rate = (int64_t)br * 1000;
         ctx->codec_ctx->rc_min_rate = ctx->codec_ctx->bit_rate;
         ctx->codec_ctx->rc_max_rate = ctx->codec_ctx->bit_rate;
-        ctx->codec_ctx->rc_buffer_size = (int)(ctx->codec_ctx->bit_rate);
-    } else { // RC_VBR
+        int64_t buf_sz = ctx->codec_ctx->bit_rate;
+        if (buf_sz > 200000000LL) buf_sz = 200000000LL;
+        ctx->codec_ctx->rc_buffer_size = (int)buf_sz;
+    } else {
         uint32_t br = cfg->bitrate_kbps ? cfg->bitrate_kbps : 15000;
         ctx->codec_ctx->bit_rate = (int64_t)br * 1000;
         ctx->codec_ctx->rc_max_rate = (int64_t)(br * 1.5) * 1000;
-        ctx->codec_ctx->rc_buffer_size = (int)(ctx->codec_ctx->bit_rate * 2);
+        int64_t buf_sz = ctx->codec_ctx->bit_rate * 2;
+        if (buf_sz > 200000000LL) buf_sz = 200000000LL;
+        ctx->codec_ctx->rc_buffer_size = (int)buf_sz;
     }
 
     // Backend-specific presets & low latency options
@@ -411,8 +414,17 @@ VideoEncoderContext* ffmpeg_encoder_create(const VideoEncoderConfig *cfg, Packet
         ctx->codec_ctx->global_quality = q * FF_QP2LAMBDA;
         av_opt_set(ctx->codec_ctx->priv_data, "huffman", cfg->mjpeg_huffman ? "optimal" : "default", 0);
     } else if (strstr(encoder_name, "nvenc")) {
-        av_opt_set(ctx->codec_ctx->priv_data, "tune", "ull", 0);
-        av_opt_set(ctx->codec_ctx->priv_data, "zerolatency", "1", 0);
+        av_opt_set(ctx->codec_ctx->priv_data, "tune", cfg->low_end_mode ? "ll" : "hq", 0);
+        av_opt_set(ctx->codec_ctx->priv_data, "zerolatency", "0", 0);
+        av_opt_set(ctx->codec_ctx->priv_data, "spatial-aq", "1", 0);
+        av_opt_set(ctx->codec_ctx->priv_data, "temporal-aq", "1", 0);
+        av_opt_set(ctx->codec_ctx->priv_data, "aq-strength", "8", 0);
+        if (!cfg->low_end_mode) {
+            av_opt_set(ctx->codec_ctx->priv_data, "multipass", "qres", 0);
+        }
+        if (cfg->rate_control == RC_VBR) {
+            av_opt_set(ctx->codec_ctx->priv_data, "rc", "vbr", 0);
+        }
     } else if (strstr(encoder_name, "qsv")) {
         av_opt_set(ctx->codec_ctx->priv_data, "preset", cfg->low_end_mode ? "veryfast" : preset_val, 0);
         av_opt_set(ctx->codec_ctx->priv_data, "low_power", (cfg->qsv_low_power || cfg->low_end_mode) ? "1" : "0", 0);
@@ -422,6 +434,10 @@ VideoEncoderContext* ffmpeg_encoder_create(const VideoEncoderConfig *cfg, Packet
         av_opt_set(ctx->codec_ctx->priv_data, "async_depth", depth_buf, 0);
         av_opt_set(ctx->codec_ctx->priv_data, "look_ahead", "0", 0);
         av_opt_set(ctx->codec_ctx->priv_data, "forced_idr", "1", 0);
+        if (!cfg->low_end_mode) {
+            av_opt_set(ctx->codec_ctx->priv_data, "extbrc", "1", 0);
+            av_opt_set(ctx->codec_ctx->priv_data, "scenario", "gamestreaming", 0);
+        }
     } else if (strstr(encoder_name, "openh264")) {
         av_opt_set(ctx->codec_ctx->priv_data, "profile", "baseline", 0);
         char sl_str[8];
@@ -456,7 +472,8 @@ VideoEncoderContext* ffmpeg_encoder_create(const VideoEncoderConfig *cfg, Packet
             av_opt_set(ctx->codec_ctx->priv_data, "x264-params",
                 "ref=1:no-mbtree=1:rc-lookahead=0:sync-lookahead=0:b-adapt=0:aq-mode=1:subme=1:me=dia:trellis=0:weightp=0", 0);
         } else {
-            av_opt_set(ctx->codec_ctx->priv_data, "x264-params", "ref=1:no-mbtree=1:rc-lookahead=0:sync-lookahead=0:b-adapt=0:aq-mode=0:subme=1:me=dia:trellis=0", 0);
+            av_opt_set(ctx->codec_ctx->priv_data, "x264-params",
+                "ref=1:no-mbtree=1:rc-lookahead=0:sync-lookahead=0:b-adapt=0:aq-mode=1:aq-strength=1.0:subme=3:me=hex:deblock=0,0", 0);
         }
     }
 
@@ -493,6 +510,22 @@ VideoEncoderContext* ffmpeg_encoder_create(const VideoEncoderConfig *cfg, Packet
                     if (SUCCEEDED(hr_vp) && ctx->video_processor) {
                         ctx->video_context->lpVtbl->VideoProcessorSetStreamAutoProcessingMode(
                             ctx->video_context, ctx->video_processor, 0, FALSE);
+                        D3D11_VIDEO_PROCESSOR_COLOR_SPACE in_cs = {0};
+                        in_cs.Usage = 0;
+                        in_cs.RGB_Range = 0;
+                        in_cs.YCbCr_Matrix = 1;
+                        in_cs.YCbCr_xvYCC = 0;
+                        in_cs.Nominal_Range = 2;
+                        ctx->video_context->lpVtbl->VideoProcessorSetStreamColorSpace(
+                            ctx->video_context, ctx->video_processor, 0, &in_cs);
+                        D3D11_VIDEO_PROCESSOR_COLOR_SPACE out_cs = {0};
+                        out_cs.Usage = 0;
+                        out_cs.RGB_Range = 0;
+                        out_cs.YCbCr_Matrix = 1;
+                        out_cs.YCbCr_xvYCC = 0;
+                        out_cs.Nominal_Range = (cfg->color_range == 1) ? 2 : 1;
+                        ctx->video_context->lpVtbl->VideoProcessorSetOutputColorSpace(
+                            ctx->video_context, ctx->video_processor, &out_cs);
                         D3D11_TEXTURE2D_DESC nv12_desc = {0};
                         nv12_desc.Width = ctx->width;
                         nv12_desc.Height = ctx->height;
