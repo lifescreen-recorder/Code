@@ -172,6 +172,13 @@ typedef struct {
     float camera_vignette;
     bool camera_glow;
     char last_recorded_path[512];
+    bool stream_enabled;
+    int stream_service;
+    char stream_url[256];
+    char stream_key[256];
+    bool stream_record_local;
+    bool stream_is_live;
+    int stream_bitrate_kbps;
 } UiState;
 
 // Native Win32 Window & DX11 LifeCycle

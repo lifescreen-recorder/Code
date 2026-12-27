@@ -151,6 +151,13 @@ pub const UiState = extern struct {
     camera_vignette: f32 = 0.0,
     camera_glow: bool = false,
     last_recorded_path: [512]u8 = std.mem.zeroes([512]u8),
+    stream_enabled: bool = false,
+    stream_service: c_int = 0,
+    stream_url: [256]u8 = std.mem.zeroes([256]u8),
+    stream_key: [256]u8 = std.mem.zeroes([256]u8),
+    stream_record_local: bool = true,
+    stream_is_live: bool = false,
+    stream_bitrate_kbps: c_int = 4500,
 };
 
 extern fn imgui_window_create(width: c_int, height: c_int, title: [*:0]const u8) callconv(.c) bool;

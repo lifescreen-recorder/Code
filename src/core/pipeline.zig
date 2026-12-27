@@ -104,7 +104,13 @@ pub const Pipeline = struct {
     cap: ?capture_backend.CaptureBackend = null,
     enc: ?encoder.FfmpegEncoder = null,
     mux: ?muxer.Muxer = null,
+    stream_mux: ?muxer.Muxer = null,
     wav_out: ?wav_writer.WavWriter = null,
+    stream_enabled: bool = false,
+    stream_record_local: bool = true,
+    stream_url: [512]u8 = @splat(0),
+    stream_url_len: usize = 0,
+    stream_live: std.atomic.Value(bool) = .init(false),
 
     output_path: [260]u8 = undefined,
     output_path_len: usize = 0,
@@ -172,14 +178,34 @@ pub const Pipeline = struct {
             @as(u32, @intFromBool(self.cfg.audio.mic2_enabled));
         const has_audio = audio_source_count > 0;
         const individual_track_count: u32 = if (self.cfg.audio.separate_tracks) audio_source_count else 0;
-        var mkv_mux = try muxer.Muxer.init(
-            out_path_z,
-            video_enc.handle,
-            has_audio,
-            individual_track_count,
-            self.cfg.audio.audio_bitrate_kbps,
-        );
-        errdefer mkv_mux.deinit();
+        var mkv_mux: ?muxer.Muxer = null;
+        if (!self.stream_enabled or self.stream_record_local) {
+            mkv_mux = try muxer.Muxer.init(
+                out_path_z,
+                video_enc.handle,
+                has_audio,
+                individual_track_count,
+                self.cfg.audio.audio_bitrate_kbps,
+            );
+        }
+        errdefer if (mkv_mux) |*m| m.deinit();
+
+        var live_stream_mux: ?muxer.Muxer = null;
+        self.stream_live.store(false, .release);
+        if (self.stream_enabled and self.stream_url_len > 0) {
+            const url_z: [*:0]const u8 = @ptrCast(&self.stream_url);
+            if (muxer.Muxer.initStream(url_z, video_enc.handle, self.cfg.audio.audio_bitrate_kbps)) |sm| {
+                live_stream_mux = sm;
+                self.stream_live.store(true, .release);
+                log.info("Live stream connected successfully", .{});
+            } else |err| {
+                log.warn("Failed to connect live stream: {s}", .{@errorName(err)});
+                if (mkv_mux == null) {
+                    return err;
+                }
+            }
+        }
+        errdefer if (live_stream_mux) |*sm| sm.deinit();
 
         var wav_out_inst: ?wav_writer.WavWriter = null;
         if (self.cfg.audio.save_separate_audio_file) {
@@ -188,7 +214,7 @@ pub const Pipeline = struct {
                 self.output_path[0..idx]
             else
                 self.output_path[0..copy_len];
-            if (std.fmt.bufPrint(&wav_path_buf, "{s}.wav\x00", .{stem})) |wp| {
+            if (std.fmt.bufPrint(&wav_path_buf, "{s}_system.wav\x00", .{stem})) |wp| {
                 const wp_z: [*:0]const u8 = @ptrCast(wp.ptr);
                 if (wav_writer.WavWriter.create(wp_z, 48000, 2)) |w| {
                     wav_out_inst = w;
@@ -202,6 +228,7 @@ pub const Pipeline = struct {
         self.cap = capture;
         self.enc = video_enc;
         self.mux = mkv_mux;
+        self.stream_mux = live_stream_mux;
         self.wav_out = wav_out_inst;
         self.frame_ready_event = CreateEventW(null, 0, 0, null);
 
@@ -257,10 +284,13 @@ pub const Pipeline = struct {
         if (self.wav_out) |*w| w.close();
         self.wav_out = null;
 
+        if (self.stream_mux) |*sm| sm.deinit();
         if (self.mux) |*m| m.deinit();
         if (self.enc) |*e| e.deinit();
         if (self.cap) |*c| c.deinit();
 
+        self.stream_mux = null;
+        self.stream_live.store(false, .release);
         self.mux = null;
         self.enc = null;
         self.cap = null;
@@ -269,7 +299,6 @@ pub const Pipeline = struct {
         log.info("Pipeline stopped and finalized.", .{});
     }
 
-    // Callback invoked when FFmpeg produces an encoded video packet
     fn onPacketEncoded(user_data: ?*anyopaque, packet: *const encoder.EncodedPacket) callconv(.c) void {
         const self: *Pipeline = @ptrCast(@alignCast(user_data.?));
         if (self.mux) |*m| {
@@ -277,6 +306,14 @@ pub const Pipeline = struct {
                 log.warn("Muxer write video failed: {s}", .{@errorName(err)});
             };
             _ = self.stats.file_bytes.fetchAdd(packet.size, .monotonic);
+        }
+        if (self.stream_mux) |*sm| {
+            sm.writeVideoPacket(packet) catch {
+                self.stream_live.store(false, .release);
+            };
+            if (self.mux == null) {
+                _ = self.stats.file_bytes.fetchAdd(packet.size, .monotonic);
+            }
         }
         _ = self.stats.encoded_frames.fetchAdd(1, .monotonic);
     }
@@ -707,6 +744,8 @@ pub const Pipeline = struct {
 
         var chunk_src: [MAX_AUDIO_SOURCES][2048]f32 = undefined;
         var chunk_mix: [2048]f32 = undefined;
+        var chunk_sys: [2048]f32 = undefined;
+        var chunk_mic: [2048]f32 = undefined;
 
         var prev_audio_cfg = self.cfg.audio;
 
@@ -918,6 +957,10 @@ pub const Pipeline = struct {
                 if (pair_count == 0) break;
 
                 @memset(chunk_mix[0..pair_count], 0.0);
+                @memset(chunk_sys[0..pair_count], 0.0);
+                @memset(chunk_mic[0..pair_count], 0.0);
+                var has_mic_src = false;
+                var has_sys_src = false;
                 for (&sources, 0..) |*src, src_idx| {
                     if (!src.enabled) continue;
                     _ = src.fifo.read(chunk_src[src_idx][0..pair_count]);
@@ -926,18 +969,48 @@ pub const Pipeline = struct {
                             m.writeAudioSamplesTrack(@intCast(src.track), chunk_src[src_idx][0..pair_count], 0) catch {};
                         }
                     }
-                    for (0..pair_count) |i| {
-                        chunk_mix[i] += chunk_src[src_idx][i];
+                    if (src.is_mic) {
+                        has_mic_src = true;
+                        for (0..pair_count) |i| {
+                            chunk_mic[i] += chunk_src[src_idx][i];
+                            chunk_mix[i] += chunk_src[src_idx][i];
+                        }
+                    } else {
+                        has_sys_src = true;
+                        for (0..pair_count) |i| {
+                            chunk_sys[i] += chunk_src[src_idx][i];
+                            chunk_mix[i] += chunk_src[src_idx][i];
+                        }
                     }
                 }
                 for (chunk_mix[0..pair_count]) |*s_ptr| {
                     s_ptr.* = std.math.clamp(s_ptr.*, -1.0, 1.0);
                 }
-
-                if (self.mux) |*m| {
-                    m.writeAudioSamplesTrack(SOURCE_MIX_TRACK, chunk_mix[0..pair_count], 0) catch {};
+                for (chunk_sys[0..pair_count]) |*s_ptr| {
+                    s_ptr.* = std.math.clamp(s_ptr.*, -1.0, 1.0);
                 }
-                if (self.wav_out) |*w| w.writeSamplesFloat(chunk_mix[0..pair_count]);
+                for (chunk_mic[0..pair_count]) |*s_ptr| {
+                    s_ptr.* = std.math.clamp(s_ptr.*, -1.0, 1.0);
+                }
+
+                const split_mic_sys = (self.wav_out != null) and has_mic_src and has_sys_src;
+                if (self.mux) |*m| {
+                    if (split_mic_sys) {
+                        m.writeAudioSamplesTrack(SOURCE_MIX_TRACK, chunk_mic[0..pair_count], 0) catch {};
+                    } else {
+                        m.writeAudioSamplesTrack(SOURCE_MIX_TRACK, chunk_mix[0..pair_count], 0) catch {};
+                    }
+                }
+                if (self.stream_mux) |*sm| {
+                    sm.writeAudioSamplesTrack(SOURCE_MIX_TRACK, chunk_mix[0..pair_count], 0) catch {};
+                }
+                if (self.wav_out) |*w| {
+                    if (has_sys_src) {
+                        w.writeSamplesFloat(chunk_sys[0..pair_count]);
+                    } else {
+                        w.writeSamplesFloat(chunk_mix[0..pair_count]);
+                    }
+                }
                 total_frames_written += pair_count / 2;
                 did_read = true;
 

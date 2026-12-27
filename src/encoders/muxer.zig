@@ -24,6 +24,11 @@ extern "c" fn ffmpeg_muxer_create(
     encoder_ctx: ?*anyopaque,
     audio_cfg: ?*const MuxerAudioStreamConfig,
 ) callconv(.c) ?*anyopaque;
+extern "c" fn ffmpeg_muxer_create_stream(
+    stream_url: [*:0]const u8,
+    encoder_ctx: ?*anyopaque,
+    audio_bitrate_kbps: u32,
+) callconv(.c) ?*anyopaque;
 
 extern "c" fn ffmpeg_muxer_write_video_packet(muxer: *anyopaque, pkt: *const ffmpeg_encoder.EncodedPacket) callconv(.c) c_int;
 extern "c" fn ffmpeg_muxer_write_audio_samples(muxer: *anyopaque, pcm_samples: [*]const f32, sample_count: u32, pts_nanos: i64) callconv(.c) c_int;
@@ -54,6 +59,17 @@ pub const Muxer = struct {
         );
 
         if (handle == null) return error.MuxerCreationFailed;
+        return .{ .handle = handle.? };
+    }
+
+    pub fn initStream(
+        stream_url_z: [*:0]const u8,
+        encoder_handle: ?*anyopaque,
+        audio_bitrate_kbps: u32,
+    ) !Muxer {
+        const br = if (audio_bitrate_kbps >= 64 and audio_bitrate_kbps <= 320) audio_bitrate_kbps else 160;
+        const handle = ffmpeg_muxer_create_stream(stream_url_z, encoder_handle, br);
+        if (handle == null) return error.StreamConnectionFailed;
         return .{ .handle = handle.? };
     }
 

@@ -41,6 +41,281 @@ extern "C" void lifescreen_dsp_test_mic_process_ex(
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
+static inline const char* tr_ext_core(int lang, const char* en) {
+    if (!en) return "";
+    if (strcmp(en, "Recorder") == 0) {
+        switch (lang) {
+            case 6: return "Gravador";
+            case 7: return "錄製主頁";
+            case 8: return "レコーダー";
+            case 9: return "레코더";
+            case 10: case 11: return "Înregistrare";
+            case 12: return "Grabadora";
+            case 13: return "Opptaker";
+            case 15: return "रिकॉर्डर";
+            case 16: return "المسجل";
+            case 17: return "מקליט";
+            default: return en;
+        }
+    }
+    if (strcmp(en, "Live Preview") == 0) {
+        switch (lang) {
+            case 6: return "Prévia ao Vivo";
+            case 7: return "即時預覽";
+            case 8: return "ライブプレビュー";
+            case 9: return "실시간 미리보기";
+            case 10: case 11: return "Previzualizare";
+            case 12: return "Vista Previa";
+            case 13: return "Forhåndsvisning";
+            case 15: return "लाइव पूर्वावलोकन";
+            case 16: return "معاينة مباشرة";
+            case 17: return "תצוגה חיה";
+            default: return en;
+        }
+    }
+    if (strcmp(en, "Settings") == 0) {
+        switch (lang) {
+            case 6: return "Configurações";
+            case 7: return "設定";
+            case 8: return "設定";
+            case 9: return "설정";
+            case 10: case 11: return "Setări";
+            case 12: return "Ajustes";
+            case 13: return "Innstillinger";
+            case 15: return "सेटिंग्स";
+            case 16: return "الإعدادات";
+            case 17: return "הגדרות";
+            default: return en;
+        }
+    }
+    if (strcmp(en, "START RECORDING (F9)") == 0) {
+        switch (lang) {
+            case 6: return "INICIAR GRAVAÇÃO (F9)";
+            case 7: return "開始錄製 (F9)";
+            case 8: return "録画開始 (F9)";
+            case 9: return "녹화 시작 (F9)";
+            case 10: case 11: return "ÎNCEPE ÎNREGISTRAREA (F9)";
+            case 12: return "INICIAR GRABACIÓN (F9)";
+            case 13: return "START OPPTAK (F9)";
+            case 15: return "रिकॉर्डिंग शुरू करें (F9)";
+            case 16: return "بدء التسجيل (F9)";
+            case 17: return "התחל הקלטה (F9)";
+            default: return en;
+        }
+    }
+    if (strcmp(en, "STOP (F9)") == 0) {
+        switch (lang) {
+            case 6: return "PARAR (F9)";
+            case 7: return "停止錄製 (F9)";
+            case 8: return "停止 (F9)";
+            case 9: return "중지 (F9)";
+            case 10: case 11: return "OPREȘTE (F9)";
+            case 12: return "DETENER (F9)";
+            case 13: return "STOPP (F9)";
+            case 15: return "रोकें (F9)";
+            case 16: return "إيقاف (F9)";
+            case 17: return "עצור (F9)";
+            default: return en;
+        }
+    }
+    if (strcmp(en, "PAUSE") == 0) {
+        switch (lang) {
+            case 6: return "PAUSAR";
+            case 7: return "暫停";
+            case 8: return "一時停止";
+            case 9: return "일시정지";
+            case 10: case 11: return "PAUZĂ";
+            case 12: return "PAUSA";
+            case 13: return "PAUSE";
+            case 15: return "रोकें";
+            case 16: return "إيقاف مؤقت";
+            case 17: return "השהה";
+            default: return en;
+        }
+    }
+    if (strcmp(en, "RESUME") == 0) {
+        switch (lang) {
+            case 6: return "RETOMAR";
+            case 7: return "繼續";
+            case 8: return "再開";
+            case 9: return "재개";
+            case 10: case 11: return "CONTINUĂ";
+            case 12: return "REANUDAR";
+            case 13: return "FORTSETT";
+            case 15: return "जारी रखें";
+            case 16: return "استئناف";
+            case 17: return "המשך";
+            default: return en;
+        }
+    }
+    if (strcmp(en, "READY") == 0) {
+        switch (lang) {
+            case 6: return "PRONTO";
+            case 7: return "就緒";
+            case 8: return "準備完了";
+            case 9: return "준비";
+            case 10: case 11: return "GATA";
+            case 12: return "LISTO";
+            case 13: return "KLAR";
+            case 15: return "तैयार";
+            case 16: return "جاهز";
+            case 17: return "מוכן";
+            default: return en;
+        }
+    }
+    if (strcmp(en, "RECORDING") == 0) {
+        switch (lang) {
+            case 6: return "GRAVANDO";
+            case 7: return "錄製中";
+            case 8: return "録画中";
+            case 9: return "녹화 중";
+            case 10: case 11: return "ÎNREG.";
+            case 12: return "GRABANDO";
+            case 13: return "TAR OPP";
+            case 15: return "रिकॉर्डिंग";
+            case 16: return "جاري التسجيل";
+            case 17: return "מקליט";
+            default: return en;
+        }
+    }
+    if (strcmp(en, "Screen") == 0) {
+        switch (lang) {
+            case 6: return "Tela";
+            case 7: return "螢幕";
+            case 8: return "画面";
+            case 9: return "화면";
+            case 10: case 11: return "Ecran";
+            case 12: return "Pantalla";
+            case 13: return "Skjerm";
+            case 15: return "स्क्रीन";
+            case 16: return "الشاشة";
+            case 17: return "מסך";
+            default: return en;
+        }
+    }
+    if (strcmp(en, "Window") == 0) {
+        switch (lang) {
+            case 6: return "Janela";
+            case 7: return "視窗";
+            case 8: return "ウィンドウ";
+            case 9: return "창";
+            case 10: case 11: return "Fereastră";
+            case 12: return "Ventana";
+            case 13: return "Vindu";
+            case 15: return "विंडो";
+            case 16: return "نافذة";
+            case 17: return "חלון";
+            default: return en;
+        }
+    }
+    if (strcmp(en, "Game") == 0) {
+        switch (lang) {
+            case 6: return "Jogo";
+            case 7: return "遊戲";
+            case 8: return "ゲーム";
+            case 9: return "게임";
+            case 10: case 11: return "Joc";
+            case 12: return "Juego";
+            case 13: return "Spill";
+            case 15: return "गेम";
+            case 16: return "لعبة";
+            case 17: return "משחק";
+            default: return en;
+        }
+    }
+    if (strcmp(en, "Language") == 0) {
+        switch (lang) {
+            case 6: return "Idioma";
+            case 7: return "語言";
+            case 8: return "言語";
+            case 9: return "언어";
+            case 10: case 11: return "Limbă";
+            case 12: return "Idioma";
+            case 13: return "Språk";
+            case 15: return "भाषा";
+            case 16: return "اللغة";
+            case 17: return "שפה";
+            default: return en;
+        }
+    }
+    if (strcmp(en, "Audio") == 0) {
+        switch (lang) {
+            case 6: return "Áudio";
+            case 7: return "音訊";
+            case 8: return "音声";
+            case 9: return "오디오";
+            case 10: case 11: return "Audio";
+            case 12: return "Audio";
+            case 13: return "Lyd";
+            case 15: return "ऑडियो";
+            case 16: return "الصوت";
+            case 17: return "שמע";
+            default: return en;
+        }
+    }
+    if (strcmp(en, "Size") == 0) {
+        switch (lang) {
+            case 6: return "Tamanho";
+            case 7: return "大小";
+            case 8: return "サイズ";
+            case 9: return "크기";
+            case 10: case 11: return "Mărime";
+            case 12: return "Tamaño";
+            case 13: return "Størrelse";
+            case 15: return "आकार";
+            case 16: return "الحجم";
+            case 17: return "גודל";
+            default: return en;
+        }
+    }
+    if (strcmp(en, "Dropped") == 0) {
+        switch (lang) {
+            case 6: return "Perdidos";
+            case 7: return "掉幀";
+            case 8: return "ドロップ";
+            case 9: return "드롭";
+            case 10: case 11: return "Pierdute";
+            case 12: return "Perdidos";
+            case 13: return "Tapt";
+            case 15: return "छूटे";
+            case 16: return "المفقودة";
+            case 17: return "הושמטו";
+            default: return en;
+        }
+    }
+    if (strcmp(en, "Live Stream") == 0) {
+        switch (lang) {
+            case 6: return "Transmissão";
+            case 7: return "直播串流";
+            case 8: return "ライブ配信";
+            case 9: return "라이브 방송";
+            case 10: case 11: return "Transmisie";
+            case 12: return "En Vivo";
+            case 13: return "Direktesending";
+            case 15: return "लाइव स्ट्रीम";
+            case 16: return "بث مباشر";
+            case 17: return "שידור חי";
+            default: return en;
+        }
+    }
+    if (strcmp(en, "Update") == 0) {
+        switch (lang) {
+            case 6: return "Atualizar";
+            case 7: return "更新";
+            case 8: return "更新";
+            case 9: return "업데이트";
+            case 10: case 11: return "Actualiz.";
+            case 12: return "Actualizar";
+            case 13: return "Oppdater";
+            case 15: return "अपडेट";
+            case 16: return "تحديث";
+            case 17: return "עדכון";
+            default: return en;
+        }
+    }
+    return en;
+}
+
 static inline const char* tr(int lang, const char* en, const char* uk, const char* zh, const char* de, const char* fr, const char* pl) {
     switch (lang) {
         case 1: return uk;
@@ -48,7 +323,9 @@ static inline const char* tr(int lang, const char* en, const char* uk, const cha
         case 3: return de;
         case 4: return fr;
         case 5: return pl;
-        default: return en;
+        case 14: return en;
+        case 0: return en;
+        default: return tr_ext_core(lang, en);
     }
 }
 
@@ -945,12 +1222,74 @@ static char g_toastPath[512] = "";
 static char g_toastFilename[160] = "";
 static double g_toastSizeMb = 0.0;
 static bool g_trayIconAdded = false;
+static bool g_trayOpenFolderReq = false;
+static bool g_trayIsRecording = false;
+static bool g_trayIsPaused = false;
+static int g_trayLang = 0;
 static bool g_showLiveCamPanel = true;
 
 #define WM_LIFESCREEN_TRAY (WM_APP + 77)
 #ifndef NIN_BALLOONUSERCLICK
 #define NIN_BALLOONUSERCLICK (WM_USER + 5)
 #endif
+#define IDM_TRAY_OPEN 2001
+#define IDM_TRAY_REC  2002
+#define IDM_TRAY_PAUSE 2003
+#define IDM_TRAY_FOLDER 2004
+#define IDM_TRAY_EXIT 2005
+
+static void ensure_tray_icon(void) {
+    if (!g_hWnd || g_trayIconAdded) return;
+    NOTIFYICONDATAW nid;
+    ZeroMemory(&nid, sizeof(nid));
+    nid.cbSize = sizeof(nid);
+    nid.hWnd = g_hWnd;
+    nid.uID = 1001;
+    nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
+    nid.uCallbackMessage = WM_LIFESCREEN_TRAY;
+    nid.hIcon = (HICON)SendMessageW(g_hWnd, WM_GETICON, ICON_SMALL, 0);
+    if (!nid.hIcon) nid.hIcon = LoadIconW(NULL, MAKEINTRESOURCEW(32512));
+    wcsncpy(nid.szTip, L"LifeScreen Recorder", 127);
+    if (Shell_NotifyIconW(NIM_ADD, &nid)) {
+        g_trayIconAdded = true;
+    }
+}
+
+static void show_tray_context_menu(HWND hWnd) {
+    HMENU hMenu = CreatePopupMenu();
+    if (!hMenu) return;
+    const char* s_open = tr(g_trayLang, "Open LifeScreen", "Відкрити LifeScreen", "打开 LifeScreen", "LifeScreen öffnen", "Ouvrir LifeScreen", "Otwórz LifeScreen");
+    const char* s_rec = g_trayIsRecording
+        ? tr(g_trayLang, "Stop Recording", "Зупинити запис", "停止录制", "Aufnahme stoppen", "Arrêter", "Zatrzymaj nagrywanie")
+        : tr(g_trayLang, "Start Recording", "Почати запис", "开始录制", "Aufnahme starten", "Démarrer", "Rozpocznij nagrywanie");
+    const char* s_pause = g_trayIsPaused
+        ? tr(g_trayLang, "Resume", "Продовжити", "继续", "Fortsetzen", "Reprendre", "Wznów")
+        : tr(g_trayLang, "Pause", "Пауза", "暂停", "Pause", "Pause", "Pauza");
+    const char* s_folder = tr(g_trayLang, "Open Recordings Folder", "Відкрити теку записів", "打开录制文件夹", "Aufnahmeordner öffnen", "Ouvrir le dossier", "Otwórz folder nagrań");
+    const char* s_exit = tr(g_trayLang, "Exit", "Вихід", "退出", "Beenden", "Quitter", "Wyjdź");
+
+    wchar_t w_buf[128];
+    MultiByteToWideChar(CP_UTF8, 0, s_open, -1, w_buf, 127);
+    AppendMenuW(hMenu, MF_STRING, IDM_TRAY_OPEN, w_buf);
+    SetMenuDefaultItem(hMenu, IDM_TRAY_OPEN, FALSE);
+    AppendMenuW(hMenu, MF_SEPARATOR, 0, NULL);
+    MultiByteToWideChar(CP_UTF8, 0, s_rec, -1, w_buf, 127);
+    AppendMenuW(hMenu, MF_STRING, IDM_TRAY_REC, w_buf);
+    MultiByteToWideChar(CP_UTF8, 0, s_pause, -1, w_buf, 127);
+    AppendMenuW(hMenu, g_trayIsRecording ? MF_STRING : (MF_STRING | MF_GRAYED), IDM_TRAY_PAUSE, w_buf);
+    MultiByteToWideChar(CP_UTF8, 0, s_folder, -1, w_buf, 127);
+    AppendMenuW(hMenu, MF_STRING, IDM_TRAY_FOLDER, w_buf);
+    AppendMenuW(hMenu, MF_SEPARATOR, 0, NULL);
+    MultiByteToWideChar(CP_UTF8, 0, s_exit, -1, w_buf, 127);
+    AppendMenuW(hMenu, MF_STRING, IDM_TRAY_EXIT, w_buf);
+
+    POINT pt;
+    GetCursorPos(&pt);
+    SetForegroundWindow(hWnd);
+    TrackPopupMenu(hMenu, TPM_RIGHTBUTTON | TPM_BOTTOMALIGN, pt.x, pt.y, 0, hWnd, NULL);
+    PostMessageW(hWnd, WM_NULL, 0, 0);
+    DestroyMenu(hMenu);
+}
 
 static void reveal_file_in_explorer(const char* utf8_path, const char* fallback_dir) {
     if (utf8_path && utf8_path[0] != '\0') {
@@ -1209,10 +1548,37 @@ static LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
 
     switch (msg) {
         case WM_LIFESCREEN_TRAY:
-            if (lParam == NIN_BALLOONUSERCLICK || lParam == WM_LBUTTONUP) {
+            if (lParam == NIN_BALLOONUSERCLICK) {
                 reveal_file_in_explorer(g_toastPath, NULL);
+            } else if (lParam == WM_LBUTTONDBLCLK || lParam == WM_LBUTTONUP) {
+                ShowWindow(hWnd, SW_SHOW);
+                ShowWindow(hWnd, SW_RESTORE);
+                SetForegroundWindow(hWnd);
+            } else if (lParam == WM_RBUTTONUP || lParam == WM_CONTEXTMENU) {
+                show_tray_context_menu(hWnd);
             }
             return 0;
+        case WM_COMMAND:
+            switch (LOWORD(wParam)) {
+                case IDM_TRAY_OPEN:
+                    ShowWindow(hWnd, SW_SHOW);
+                    ShowWindow(hWnd, SW_RESTORE);
+                    SetForegroundWindow(hWnd);
+                    return 0;
+                case IDM_TRAY_REC:
+                    g_hotkey_start_triggered = true;
+                    return 0;
+                case IDM_TRAY_PAUSE:
+                    g_hotkey_pause_triggered = true;
+                    return 0;
+                case IDM_TRAY_FOLDER:
+                    g_trayOpenFolderReq = true;
+                    return 0;
+                case IDM_TRAY_EXIT:
+                    PostMessageW(hWnd, WM_CLOSE, 0, 0);
+                    return 0;
+            }
+            break;
         case WM_GETMINMAXINFO: {
             MINMAXINFO* mmi = (MINMAXINFO*)lParam;
             mmi->ptMinTrackSize.x = 940;
@@ -1286,13 +1652,13 @@ static void apply_studio_theme(int theme_idx) {
     ImGuiStyle& style = ImGui::GetStyle();
     ImVec4* colors = style.Colors;
 
-    style.WindowRounding    = 10.0f;
-    style.ChildRounding     = 12.0f;
-    style.FrameRounding     = 8.0f;
-    style.PopupRounding     = 10.0f;
-    style.ScrollbarRounding = 8.0f;
-    style.GrabRounding      = 8.0f;
-    style.TabRounding       = 8.0f;
+    style.WindowRounding    = 8.0f;
+    style.ChildRounding     = 10.0f;
+    style.FrameRounding     = 6.0f;
+    style.PopupRounding     = 8.0f;
+    style.ScrollbarRounding = 6.0f;
+    style.GrabRounding      = 6.0f;
+    style.TabRounding       = 6.0f;
 
     style.WindowBorderSize  = 0.0f;
     style.ChildBorderSize   = 1.0f;
@@ -1614,19 +1980,19 @@ bool imgui_window_create(int width, int height, const char* title) {
                 }
             }
         }
-        const char* cjk_paths[] = {
+        const char* fallback_fonts[] = {
             "C:\\Windows\\Fonts\\msyh.ttc",
-            "C:\\Windows\\Fonts\\msyh.ttf",
-            "C:\\Windows\\Fonts\\simsun.ttc",
-            "C:\\Windows\\Fonts\\simhei.ttf",
+            "C:\\Windows\\Fonts\\msjh.ttc",
+            "C:\\Windows\\Fonts\\msgothic.ttc",
+            "C:\\Windows\\Fonts\\malgun.ttf",
+            "C:\\Windows\\Fonts\\Nirmala.ttc",
+            "C:\\Windows\\Fonts\\arial.ttf",
         };
-        for (int i = 0; i < 4; i++) {
-            if (GetFileAttributesA(cjk_paths[i]) != INVALID_FILE_ATTRIBUTES) {
+        for (int i = 0; i < 6; i++) {
+            if (GetFileAttributesA(fallback_fonts[i]) != INVALID_FILE_ATTRIBUTES) {
                 ImFontConfig merge_cfg;
                 merge_cfg.MergeMode = true;
-                if (io.Fonts->AddFontFromFileTTF(cjk_paths[i], 18.0f, &merge_cfg, NULL)) {
-                    break;
-                }
+                io.Fonts->AddFontFromFileTTF(fallback_fonts[i], 18.0f, &merge_cfg, NULL);
             }
         }
     }
@@ -1636,6 +2002,7 @@ bool imgui_window_create(int width, int height, const char* title) {
     ImGui_ImplWin32_Init(g_hWnd);
     ImGui_ImplDX11_Init(g_pd3dDevice, g_pd3dDeviceContext);
 
+    ensure_tray_icon();
     ShowWindow(g_hWnd, SW_SHOWDEFAULT);
     UpdateWindow(g_hWnd);
 
@@ -1792,24 +2159,22 @@ static void draw_telemetry_badge(const char* id, const char* label, const char* 
     ImU32 bg_col = ImGui::ColorConvertFloat4ToU32(ImGui::GetStyleColorVec4(ImGuiCol_FrameBg));
     ImU32 bd_col = ImGui::ColorConvertFloat4ToU32(ImGui::GetStyleColorVec4(ImGuiCol_Border));
     ImU32 lbl_col = ImGui::ColorConvertFloat4ToU32(ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-    dl->AddRectFilled(p0, p1, bg_col, 9.0f);
-    dl->AddRect(p0, p1, bd_col, 9.0f, 0, 1.0f);
+    dl->AddRectFilled(p0, p1, bg_col, 6.0f);
+    dl->AddRect(p0, p1, bd_col, 6.0f, 0, 1.0f);
 
     ImU32 acc_u32 = ImGui::ColorConvertFloat4ToU32(accent_col);
-    ImU32 acc_soft = ImGui::ColorConvertFloat4ToU32(ImVec4(accent_col.x, accent_col.y, accent_col.z, 0.14f));
-    dl->AddRectFilled(ImVec2(p0.x + 1.0f, p0.y + 1.0f), ImVec2(p0.x + 9.0f, p1.y - 1.0f), acc_soft, 8.0f, ImDrawFlags_RoundCornersLeft);
-    dl->AddRectFilled(ImVec2(p0.x + 3.0f, p0.y + 7.0f), ImVec2(p0.x + 6.5f, p1.y - 7.0f), acc_u32, 2.0f);
+    dl->AddRectFilled(ImVec2(p0.x + 6.0f, p0.y + 8.0f), ImVec2(p0.x + 9.0f, p1.y - 8.0f), acc_u32, 1.5f);
 
     ImVec2 lsz = ImGui::CalcTextSize(label);
     ImVec2 vsz = ImGui::CalcTextSize(value);
-    if (lsz.x + vsz.x + 30.0f <= width && height < 44.0f) {
-        float tx = p0.x + 14.0f;
+    if (lsz.x + vsz.x + 32.0f <= width && height < 44.0f) {
+        float tx = p0.x + 16.0f;
         float ty = p0.y + (height - vsz.y) * 0.5f;
         dl->AddText(ImVec2(tx, ty), lbl_col, label);
         dl->AddText(ImVec2(tx + lsz.x + 6.0f, ty), acc_u32, value);
     } else {
-        dl->AddText(ImVec2(p0.x + 14.0f, p0.y + 5.0f), lbl_col, label);
-        dl->AddText(ImVec2(p0.x + 14.0f, p0.y + height - vsz.y - 5.0f), acc_u32, value);
+        dl->AddText(ImVec2(p0.x + 16.0f, p0.y + 5.0f), lbl_col, label);
+        dl->AddText(ImVec2(p0.x + 16.0f, p0.y + height - vsz.y - 5.0f), acc_u32, value);
     }
 
     ImGui::PopID();
@@ -2292,6 +2657,13 @@ void imgui_window_render_ui(UiState* state) {
     int lang = state->language;
     bool is_recording = (state->state == 2 || state->state == 3);
     g_isCurrentlyRecording = is_recording;
+    g_trayIsRecording = is_recording;
+    g_trayIsPaused = (state->state == 3);
+    g_trayLang = lang;
+    if (g_trayOpenFolderReq) {
+        g_trayOpenFolderReq = false;
+        state->action_open_folder_requested = true;
+    }
 
     camera_engine_init();
     state->camera_device_names = camera_engine_get_device_names();
@@ -2529,11 +2901,20 @@ void imgui_window_render_ui(UiState* state) {
         ImVec2 theme_sz = ImGui::CalcTextSize(theme_btn_lbl);
         float theme_btn_w = theme_sz.x + 20.0f;
 
+        const char* tray_btn_lbl = ic("\xEE\xA4\xA1", tr(lang, "Tray", "Трей", "托盘", "Tray", "Barre", "Zasobnik"));
+        ImVec2 tray_sz = ImGui::CalcTextSize(tray_btn_lbl);
+        float tray_btn_w = tray_sz.x + 22.0f;
+
         ImVec2 badge_size = ImGui::CalcTextSize(status_badge_text);
         float pill_w = badge_size.x + 34.0f;
         float pill_h = 24.0f;
-        float right_x = (float)win_w - pill_w - theme_btn_w - 28.0f;
+        float right_x = (float)win_w - pill_w - theme_btn_w - tray_btn_w - 36.0f;
         ImGui::SameLine(right_x);
+        if (ImGui::SmallButton(tray_btn_lbl)) {
+            ensure_tray_icon();
+            ShowWindow(g_hWnd, SW_HIDE);
+        }
+        ImGui::SameLine();
         if (ImGui::SmallButton(theme_btn_lbl)) {
             apply_studio_theme((g_uiTheme + 1) % 3);
         }
@@ -2595,13 +2976,15 @@ void imgui_window_render_ui(UiState* state) {
                         "1. ŹRÓDŁO WIDEO I EKRAN"));
                 float hdr_cam_btn_w = 114.0f;
                 ImGui::SameLine(s_inner_w - hdr_cam_btn_w + 14.0f);
+                ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8.0f, 3.0f));
                 if (state->camera_enabled) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.14f, 0.58f, 0.34f, 1.00f));
                 else ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.14f, 0.34f, 0.58f, 1.00f));
                 ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.98f, 0.99f, 1.00f, 1.00f));
-                if (ImGui::Button(ic("\xEE\x9C\xA2", tr(lang, "Webcam##Hdr", "Камера##Hdr", "摄像头##Hdr", "Webcam##Hdr", "Caméra##Hdr", "Kamera##Hdr")), ImVec2(hdr_cam_btn_w, 24))) {
+                if (ImGui::Button(ic("\xEE\x9C\xA2", tr(lang, "Webcam##Hdr", "Камера##Hdr", "摄像头##Hdr", "Webcam##Hdr", "Caméra##Hdr", "Kamera##Hdr")), ImVec2(hdr_cam_btn_w, 26))) {
                     g_showCameraOverlayPopup = true;
                 }
                 ImGui::PopStyleColor(2);
+                ImGui::PopStyleVar();
                 ImGui::Spacing();
 
                 bool is_screen = (state->capture_type == 0);
@@ -2761,16 +3144,18 @@ void imgui_window_render_ui(UiState* state) {
                         "2. AUDIO & MICRO",
                         "2. AUDIO I MIKRO"));
                 ImGui::SameLine(inner_w - hdr_btn1_w - hdr_btn2_w - spacing_x + 14.0f);
+                ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8.0f, 3.0f));
                 ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.14f, 0.34f, 0.58f, 1.00f));
                 ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.98f, 0.99f, 1.00f, 1.00f));
-                if (ImGui::Button(ic("\xEE\xA7\xA9", tr(lang, "Filters##Hdr", "Фільтри##Hdr", "滤镜##Hdr", "Filter##Hdr", "Filtres##Hdr", "Filtry##Hdr")), ImVec2(hdr_btn1_w, 24))) {
+                if (ImGui::Button(ic("\xEE\xA7\xA9", tr(lang, "Filters##Hdr", "Фільтри##Hdr", "滤镜##Hdr", "Filter##Hdr", "Filtres##Hdr", "Filtry##Hdr")), ImVec2(hdr_btn1_w, 26))) {
                     g_showAudioFiltersPopup = true;
                 }
                 ImGui::PopStyleColor(2);
                 ImGui::SameLine();
-                if (ImGui::Button(ic("\xEE\x9D\xA7", tr(lang, "Mixer##Hdr", "Мікшер##Hdr", "音量##Hdr", "Mixer##Hdr", "Mixeur##Hdr", "Mikser##Hdr")), ImVec2(hdr_btn2_w, 24))) {
+                if (ImGui::Button(ic("\xEE\x9D\xA7", tr(lang, "Mixer##Hdr", "Мікшер##Hdr", "音量##Hdr", "Mixer##Hdr", "Mixeur##Hdr", "Mikser##Hdr")), ImVec2(hdr_btn2_w, 26))) {
                     g_showAppMixerPopup = true;
                 }
+                ImGui::PopStyleVar();
 
                 ImGui::Spacing();
 
@@ -2878,6 +3263,16 @@ void imgui_window_render_ui(UiState* state) {
                 }
                 ImGui::SameLine();
                 if (ImGui::Checkbox(tr(lang, "Spk Night", "Нічн. режим", "夜间音平衡", "Nachtmodus", "Mode nuit", "Tryb nocny"), &state->sys_compressor)) {
+                    state->action_settings_changed = true;
+                }
+                if (ImGui::Checkbox(tr(lang,
+                        "Separate Audio (Mic in video, System sound in .wav)",
+                        "Окремі доріжки (Мікр. у відео, звук окремо у .wav)",
+                        "独立音频 (麦克风进视频，系统声音单独保存 .wav)",
+                        "Getrenntes Audio (Mikro im Video, Systemton als .wav)",
+                        "Audio séparé (Micro dans vidéo, son système en .wav)",
+                        "Osobne audio (Mikrofon w wideo, dźwięk systemu w .wav)"),
+                    &state->save_separate_audio_file)) {
                     state->action_settings_changed = true;
                 }
             }
@@ -3114,8 +3509,8 @@ void imgui_window_render_ui(UiState* state) {
                 ImGui::TextDisabled("%s", tr(lang, "Folder:", "Папка:", "目录:", "Ordner:", "Dossier :", "Folder:"));
                 ImGui::SameLine();
 
-                float btn1_w = 96.0f;
-                float btn2_w = 88.0f;
+                float btn1_w = 112.0f;
+                float btn2_w = 104.0f;
                 float remaining_row_w = ImGui::GetContentRegionAvail().x;
                 float input_w = remaining_row_w - btn1_w - btn2_w - (spacing_x * 2.0f);
                 if (input_w < 100.0f) input_w = 100.0f;
@@ -3123,15 +3518,17 @@ void imgui_window_render_ui(UiState* state) {
                 ImGui::SetNextItemWidth(input_w);
                 ImGui::InputText("##QuickOutputDir", state->output_dir, sizeof(state->output_dir));
                 ImGui::SameLine();
-                if (ImGui::Button(ic("\xEE\xA2\xB7", tr(lang, "Browse...", "Огляд...", "浏览...", "Durchs...", "Parcourir...", "Przeglądaj...")), ImVec2(btn1_w + 14.0f, 26))) {
+                ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8.0f, 3.0f));
+                if (ImGui::Button(ic("\xEE\xA2\xB7", tr(lang, "Browse...", "Огляд...", "浏览...", "Durchs...", "Parcourir...", "Przeglądaj...")), ImVec2(btn1_w, 26))) {
                     if (pick_folder_dialog(state->output_dir, sizeof(state->output_dir), g_hWnd)) {
                         state->action_settings_changed = true;
                     }
                 }
                 ImGui::SameLine();
-                if (ImGui::Button(ic("\xEE\xA2\xB7", tr(lang, "Open", "Відкрити", "打开", "Öffnen", "Ouvrir", "Otwórz")), ImVec2(btn2_w + 10.0f, 26))) {
+                if (ImGui::Button(ic("\xEE\xA2\xB7", tr(lang, "Open", "Відкрити", "打开", "Öffnen", "Ouvrir", "Otwórz")), ImVec2(btn2_w, 26))) {
                     state->action_open_folder_requested = true;
                 }
+                ImGui::PopStyleVar();
             }
             ImGui::EndChild();
             ImGui::PopStyleColor();
@@ -3689,6 +4086,184 @@ void imgui_window_render_ui(UiState* state) {
                     ImGui::EndChild();
                     ImGui::PopStyleColor();
                 }
+            }
+            ImGui::EndChild();
+            ImGui::PopStyleColor();
+            ImGui::EndTabItem();
+        }
+
+        if (ImGui::BeginTabItem(ic("\xEE\x9C\x81", tr(lang, "Live Stream", "Прямий ефір", "直播推流", "Live-Stream", "Diffusion", "Transmisja")))) {
+            static bool s_showStreamKey = false;
+            static bool s_streamUrlInit = false;
+            if (!s_streamUrlInit && state->stream_url[0] == '\0') {
+                s_streamUrlInit = true;
+                snprintf(state->stream_url, sizeof(state->stream_url), "rtmp:%s%sa.rtmp.youtube.com/live2", "/", "/");
+            }
+            if (state->stream_bitrate_kbps < 1000) state->stream_bitrate_kbps = 4500;
+
+            ImGui::Spacing();
+            float st_total_w = ImGui::GetContentRegionAvail().x;
+            float st_total_h = ImGui::GetContentRegionAvail().y;
+            float st_gap = ImGui::GetStyle().ItemSpacing.x;
+            float st_left_w = st_total_w * 0.64f;
+            float st_right_w = st_total_w - st_left_w - st_gap;
+
+            ImGui::PushStyleColor(ImGuiCol_ChildBg, theme_card_bg());
+            ImGui::BeginChild("StreamConfigCard", ImVec2(st_left_w, st_total_h), true);
+            {
+                float c_inner_w = ImGui::GetContentRegionAvail().x;
+                ImGui::TextColored(theme_accent_color(), "%s",
+                    tr(lang, "LIVE STREAMING (RTMP / RTMPS / SRT)", "ПРЯМА ТРАНСЛЯЦІЯ (RTMP / RTMPS / SRT)", "实时直播推流 (RTMP / RTMPS / SRT)", "LIVE-STREAMING (RTMP / RTMPS / SRT)", "DIFFUSION EN DIRECT (RTMP / RTMPS / SRT)", "TRANSMISJA NA ŻYWO (RTMP / RTMPS / SRT)"));
+                ImGui::SameLine(c_inner_w - 110.0f);
+                ImVec4 air_col = state->stream_is_live ? ImVec4(0.96f, 0.22f, 0.28f, 1.0f) : ImVec4(0.45f, 0.52f, 0.64f, 1.0f);
+                ImGui::TextColored(air_col, "%s", state->stream_is_live
+                    ? tr(lang, "ON AIR", "В ЕФІРІ", "直播中", "AUF SENDUNG", "EN DIRECT", "NA ŻYWO")
+                    : tr(lang, "OFFLINE", "ОФЛАЙН", "未开播", "OFFLINE", "HORS LIGNE", "OFFLINE"));
+                ImGui::Separator();
+                ImGui::Spacing();
+
+                if (ImGui::Checkbox(tr(lang, "Enable Live Streaming when pressing Start (F9)", "Увімкнути трансляцію при старті (F9)", "点击开始 (F9) 时同时直播", "Live-Streaming beim Start aktivieren (F9)", "Activer la diffusion au démarrage (F9)", "Włącz transmisję po starcie (F9)"), &state->stream_enabled)) {
+                    state->action_settings_changed = true;
+                }
+                ImGui::Spacing();
+
+                ImGui::TextDisabled("%s", tr(lang, "Platform Preset:", "Платформа:", "直播平台:", "Plattform:", "Plateforme :", "Platforma:"));
+                float p_btn_w = (c_inner_w - st_gap * 3.0f) / 4.0f;
+                const char* svc_names[4] = { "YouTube", "Twitch", "Kick", tr(lang, "Custom", "Свій", "自定义", "Eigener", "Perso", "Własny") };
+                ImVec4 svc_cols[4] = {
+                    ImVec4(0.86f, 0.15f, 0.15f, 1.0f),
+                    ImVec4(0.56f, 0.27f, 0.96f, 1.0f),
+                    ImVec4(0.18f, 0.72f, 0.24f, 1.0f),
+                    ImVec4(0.14f, 0.48f, 0.88f, 1.0f)
+                };
+                for (int si = 0; si < 4; si++) {
+                    if (si > 0) ImGui::SameLine();
+                    bool active_s = (state->stream_service == si);
+                    if (active_s) {
+                        ImGui::PushStyleColor(ImGuiCol_Button, svc_cols[si]);
+                        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, svc_cols[si]);
+                        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
+                    }
+                    if (ImGui::Button(svc_names[si], ImVec2(p_btn_w, 32.0f))) {
+                        state->stream_service = si;
+                        if (si == 0) snprintf(state->stream_url, sizeof(state->stream_url), "rtmp:%s%sa.rtmp.youtube.com/live2", "/", "/");
+                        else if (si == 1) snprintf(state->stream_url, sizeof(state->stream_url), "rtmp:%s%slive.twitch.tv/app", "/", "/");
+                        else if (si == 2) snprintf(state->stream_url, sizeof(state->stream_url), "rtmps:%s%sfa723fc1b171.global-contribute.live-video.net/app", "/", "/");
+                        state->action_settings_changed = true;
+                    }
+                    if (active_s) ImGui::PopStyleColor(3);
+                }
+
+                ImGui::Spacing();
+                ImGui::TextDisabled("%s", tr(lang, "Ingest Server URL:", "Адреса сервера (RTMP/RTMPS/SRT):", "推流服务器地址:", "Server-URL:", "URL du serveur :", "Adres serwera:"));
+                ImGui::SetNextItemWidth(c_inner_w);
+                ImGui::InputText("##StreamServerUrl", state->stream_url, sizeof(state->stream_url));
+
+                ImGui::Spacing();
+                ImGui::TextDisabled("%s", tr(lang, "Stream Key (keep secret):", "Ключ трансляції (не показуйте іншим):", "串流密钥 (请勿泄露):", "Stream-Schlüssel:", "Clé de diffusion :", "Klucz transmisji:"));
+                float eye_w = 88.0f;
+                ImGui::SetNextItemWidth(c_inner_w - eye_w - st_gap);
+                ImGuiInputTextFlags key_flags = s_showStreamKey ? 0 : ImGuiInputTextFlags_Password;
+                ImGui::InputText("##StreamKeyInput", state->stream_key, sizeof(state->stream_key), key_flags);
+                ImGui::SameLine();
+                if (ImGui::Button(s_showStreamKey
+                        ? tr(lang, "Hide##Sk", "Сховати##Sk", "隐藏##Sk", "Verbergen##Sk", "Masquer##Sk", "Ukryj##Sk")
+                        : tr(lang, "Show##Sk", "Показати##Sk", "显示##Sk", "Zeigen##Sk", "Afficher##Sk", "Pokaż##Sk"),
+                        ImVec2(eye_w, 26.0f))) {
+                    s_showStreamKey = !s_showStreamKey;
+                }
+
+                ImGui::Spacing();
+                ImGui::Separator();
+                ImGui::Spacing();
+
+                if (ImGui::Checkbox(tr(lang, "Save local backup video file while streaming", "Зберігати локальну копію відео на ПК під час ефіру", "直播同时在本地保存录像", "Während des Streams lokal aufzeichnen", "Enregistrer une copie locale pendant le live", "Zapisuj lokalną kopię podczas transmisji"), &state->stream_record_local)) {
+                    state->action_settings_changed = true;
+                }
+                ImGui::Spacing();
+
+                ImGui::SetNextItemWidth(c_inner_w);
+                ImGui::SliderInt("##StreamBitrate", &state->stream_bitrate_kbps, 1500, 12000, tr(lang, "Stream Bitrate: %d kbps (CBR)", "Бітрейт ефіру: %d kbps (CBR)", "推流码率: %d kbps (CBR)", "Stream-Bitrate: %d kbps (CBR)", "Débit : %d kbps (CBR)", "Bitrate: %d kbps (CBR)"));
+                float chip_w = (c_inner_w - st_gap * 3.0f) / 4.0f;
+                const int presets_br[4] = { 3000, 4500, 6000, 8000 };
+                const char* presets_lbl[4] = { "3M (720p30)", "4.5M (720p60)", "6M (1080p)", "8M (HQ)" };
+                for (int pi = 0; pi < 4; pi++) {
+                    if (pi > 0) ImGui::SameLine();
+                    if (ImGui::Button(presets_lbl[pi], ImVec2(chip_w, 24.0f))) {
+                        state->stream_bitrate_kbps = presets_br[pi];
+                        state->action_settings_changed = true;
+                    }
+                }
+
+                ImGui::Spacing();
+                ImGui::Spacing();
+                float act_w = (c_inner_w < 380.0f) ? c_inner_w : 340.0f;
+                ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (c_inner_w - act_w) * 0.5f);
+                if (!is_recording) {
+                    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.86f, 0.16f, 0.25f, 1.00f));
+                    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.95f, 0.24f, 0.33f, 1.00f));
+                    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
+                    if (ImGui::Button(ic("\xEE\x9C\x81", tr(lang, "GO LIVE (F9)", "ПОЧАТИ ЕФІР (F9)", "开始直播 (F9)", "LIVE GEHEN (F9)", "PASSER EN DIRECT (F9)", "ROZPOCZNIJ LIVE (F9)")), ImVec2(act_w, 44.0f))) {
+                        state->stream_enabled = true;
+                        state->action_start_requested = true;
+                    }
+                    ImGui::PopStyleColor(3);
+                } else {
+                    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.24f, 0.28f, 0.36f, 1.00f));
+                    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.32f, 0.38f, 0.48f, 1.00f));
+                    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
+                    if (ImGui::Button(ic("\xEE\x9C\x9A", tr(lang, "END STREAM (F9)", "ЗАВЕРШИТИ ЕФІР (F9)", "结束直播 (F9)", "STREAM BEENDEN (F9)", "ARRÊTER LE DIRECT (F9)", "ZAKOŃCZ LIVE (F9)")), ImVec2(act_w, 44.0f))) {
+                        state->action_stop_requested = true;
+                    }
+                    ImGui::PopStyleColor(3);
+                }
+            }
+            ImGui::EndChild();
+            ImGui::PopStyleColor();
+
+            ImGui::SameLine();
+
+            ImGui::PushStyleColor(ImGuiCol_ChildBg, theme_card_bg());
+            ImGui::BeginChild("StreamGuideCard", ImVec2(st_right_w, st_total_h), true);
+            {
+                float r_w = ImGui::GetContentRegionAvail().x;
+                ImGui::TextColored(theme_section_color(), "%s",
+                    tr(lang, "LIVE TELEMETRY", "СТАН ТРАНСЛЯЦІЇ", "推流状态", "STREAM-STATUS", "ÉTAT DU DIRECT", "STATUS TRANSMISJI"));
+                ImGui::Separator();
+                ImGui::Spacing();
+
+                char s_time[32];
+                format_duration(state->duration_sec, s_time, sizeof(s_time));
+                char s_br[48], s_fps[48], s_drop[48];
+                snprintf(s_br, sizeof(s_br), "%u kbps", state->bitrate_kbps);
+                snprintf(s_fps, sizeof(s_fps), "%.1f / %d", state->current_fps, state->target_fps);
+                snprintf(s_drop, sizeof(s_drop), "%llu", (unsigned long long)state->dropped_frames);
+
+                draw_telemetry_badge("st_time", tr(lang, "Time", "Час", "时长", "Zeit", "Durée", "Czas"), s_time, state->stream_is_live ? ImVec4(0.96f, 0.25f, 0.30f, 1.0f) : theme_accent_color(), r_w, 46.0f);
+                ImGui::Spacing();
+                draw_telemetry_badge("st_br", tr(lang, "Bitrate", "Бітрейт", "码率", "Bitrate", "Débit", "Bitrate"), s_br, ImVec4(0.20f, 0.80f, 0.46f, 1.0f), r_w, 46.0f);
+                ImGui::Spacing();
+                draw_telemetry_badge("st_fps", "FPS", s_fps, ImVec4(0.96f, 0.76f, 0.24f, 1.0f), r_w, 46.0f);
+                ImGui::Spacing();
+                draw_telemetry_badge("st_drop", tr(lang, "Dropped", "Пропущено", "丢帧", "Verworfen", "Perdues", "Pominięto"), s_drop, state->dropped_frames > 0 ? ImVec4(0.96f, 0.30f, 0.30f, 1.0f) : ImVec4(0.55f, 0.64f, 0.76f, 1.0f), r_w, 46.0f);
+
+                ImGui::Spacing();
+                ImGui::Separator();
+                ImGui::Spacing();
+                ImGui::TextColored(theme_section_color(), "%s",
+                    tr(lang, "QUICK TIPS", "ПОРАДИ ДЛЯ ЕФІРУ", "推荐设置", "TIPPS", "CONSEILS", "WSKAZÓWKI"));
+                ImGui::Spacing();
+                ImGui::TextWrapped("%s", tr(lang,
+                    "LifeScreen streams using the exact same Zero-Copy GPU encoder as local recording, so CPU overhead is nearly 0%.",
+                    "Трансляція використовує той самий Zero-Copy GPU кодувальник, що й запис — навантаження на процесор майже 0%.",
+                    "直播与录像共享同一个零拷贝 GPU 编码器，几乎不额外占用 CPU。",
+                    "Der Stream nutzt denselben Zero-Copy-GPU-Encoder wie die Aufnahme.",
+                    "Le direct utilise le même encodeur GPU Zero-Copy que l'enregistrement.",
+                    "Transmisja używa tego samego enkodera GPU Zero-Copy co nagrywanie."));
+                ImGui::Spacing();
+                ImGui::TextDisabled("%s", tr(lang, "720p 30 FPS: 3000 kbps", "720p 30 FPS: 3000 kbps", "720p 30 FPS: 3000 kbps", "720p 30 FPS: 3000 kbps", "720p 30 FPS: 3000 kbps", "720p 30 FPS: 3000 kbps"));
+                ImGui::TextDisabled("%s", tr(lang, "720p 60 FPS: 4500 kbps", "720p 60 FPS: 4500 kbps", "720p 60 FPS: 4500 kbps", "720p 60 FPS: 4500 kbps", "720p 60 FPS: 4500 kbps", "720p 60 FPS: 4500 kbps"));
+                ImGui::TextDisabled("%s", tr(lang, "1080p 60 FPS: 6000-8000 kbps", "1080p 60 FPS: 6000-8000 kbps", "1080p 60 FPS: 6000-8000 kbps", "1080p 60 FPS: 6000-8000 kbps", "1080p 60 FPS: 6000-8000 kbps", "1080p 60 FPS: 6000-8000 kbps"));
             }
             ImGui::EndChild();
             ImGui::PopStyleColor();
@@ -4696,14 +5271,26 @@ tr(lang, "MOV (*.mov - Video Editing / QuickTime)", "MOV (*.mov - Монтаж �
                         ImGui::Spacing();
 
                         const char* languages[] = {
-                            "English",
+                            "English (US)",
                             "Українська",
                             "中文 (简体)",
                             "Deutsch",
                             "Français",
-                            "Polski"
+                            "Polski",
+                            "Português (Brasil)",
+                            "中文 (繁體)",
+                            "日本語",
+                            "한국어",
+                            "Română (Moldova)",
+                            "Română",
+                            "Español",
+                            "Norsk",
+                            "English (UK)",
+                            "हिन्दी",
+                            "العربية",
+                            "עברית"
                         };
-                        if (ImGui::Combo("##LanguageCombo", &state->language, languages, 6)) {
+                        if (ImGui::Combo("##LanguageCombo", &state->language, languages, 18)) {
                             state->action_language_changed = true;
                         }
 

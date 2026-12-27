@@ -123,6 +123,11 @@ MuxerContext* ffmpeg_muxer_create(
     const VideoEncoderContext *encoder_ctx,
     const MuxerAudioStreamConfig *audio_cfg
 );
+MuxerContext* ffmpeg_muxer_create_stream(
+    const char *stream_url,
+    const VideoEncoderContext *encoder_ctx,
+    uint32_t audio_bitrate_kbps
+);
 
 int ffmpeg_muxer_write_video_packet(MuxerContext *muxer, const EncodedPacket *pkt);
 int ffmpeg_muxer_write_audio_samples(MuxerContext *muxer, const float *pcm_samples, uint32_t sample_count, int64_t pts_nanos);

@@ -172,6 +172,30 @@ pub fn runUi(allocator: std.mem.Allocator, cfg: config.Config, headless_test_ms:
         4
     else if (std.mem.eql(u8, cfg.language, "pl"))
         5
+    else if (std.mem.eql(u8, cfg.language, "pt-BR"))
+        6
+    else if (std.mem.eql(u8, cfg.language, "zh-TW"))
+        7
+    else if (std.mem.eql(u8, cfg.language, "ja"))
+        8
+    else if (std.mem.eql(u8, cfg.language, "ko"))
+        9
+    else if (std.mem.eql(u8, cfg.language, "ro-MD"))
+        10
+    else if (std.mem.eql(u8, cfg.language, "ro"))
+        11
+    else if (std.mem.eql(u8, cfg.language, "es"))
+        12
+    else if (std.mem.eql(u8, cfg.language, "nb"))
+        13
+    else if (std.mem.eql(u8, cfg.language, "en-GB"))
+        14
+    else if (std.mem.eql(u8, cfg.language, "hi"))
+        15
+    else if (std.mem.eql(u8, cfg.language, "ar"))
+        16
+    else if (std.mem.eql(u8, cfg.language, "he"))
+        17
     else
         0;
     ui_state.quality_cqp = @intCast(cfg.encoder.quality_cqp);
@@ -796,6 +820,28 @@ pub fn runUi(allocator: std.mem.Allocator, cfg: config.Config, headless_test_ms:
                 @memcpy(ui_state.last_recorded_path[0..lp_len], path_no_null[0..lp_len]);
                 ui_state.last_recorded_path[lp_len] = 0;
 
+                recorder_pipeline.stream_enabled = ui_state.stream_enabled;
+                recorder_pipeline.stream_record_local = ui_state.stream_record_local;
+                recorder_pipeline.stream_url_len = 0;
+                if (ui_state.stream_enabled) {
+                    const url_s = std.mem.trim(u8, std.mem.sliceTo(&ui_state.stream_url, 0), " \t\r\n");
+                    const key_s = std.mem.trim(u8, std.mem.sliceTo(&ui_state.stream_key, 0), " \t\r\n");
+                    const combined = if (key_s.len > 0) blk: {
+                        if (url_s.len > 0 and url_s[url_s.len - 1] == '/') {
+                            break :blk std.fmt.bufPrint(&recorder_pipeline.stream_url, "{s}{s}\x00", .{ url_s, key_s }) catch "";
+                        } else {
+                            break :blk std.fmt.bufPrint(&recorder_pipeline.stream_url, "{s}/{s}\x00", .{ url_s, key_s }) catch "";
+                        }
+                    } else std.fmt.bufPrint(&recorder_pipeline.stream_url, "{s}\x00", .{url_s}) catch "";
+                    if (combined.len > 1) {
+                        recorder_pipeline.stream_url_len = combined.len - 1;
+                    }
+                    if (ui_state.stream_bitrate_kbps >= 1000) {
+                        recorder_pipeline.cfg.encoder.bitrate_kbps = @intCast(ui_state.stream_bitrate_kbps);
+                        recorder_pipeline.cfg.encoder.rate_control = .cbr;
+                    }
+                }
+
                 recorder_pipeline.start(target, path_no_null) catch |err| {
                     std.log.err("Failed to start recording: {s}", .{@errorName(err)});
                 };
@@ -819,16 +865,36 @@ pub fn runUi(allocator: std.mem.Allocator, cfg: config.Config, headless_test_ms:
 
         if (ui_state.action_language_changed) {
             ui_state.action_language_changed = false;
-            const lang: i18n.Language = switch (ui_state.language) {
+            const lang_code: []const u8 = switch (ui_state.language) {
+                1 => "uk",
+                2 => "zh",
+                3 => "de",
+                4 => "fr",
+                5 => "pl",
+                6 => "pt-BR",
+                7 => "zh-TW",
+                8 => "ja",
+                9 => "ko",
+                10 => "ro-MD",
+                11 => "ro",
+                12 => "es",
+                13 => "nb",
+                14 => "en-GB",
+                15 => "hi",
+                16 => "ar",
+                17 => "he",
+                else => "en",
+            };
+            recorder_pipeline.cfg.language = lang_code;
+            const base_lang: i18n.Language = switch (ui_state.language) {
                 1 => .uk,
-                2 => .zh,
+                2, 7 => .zh,
                 3 => .de,
                 4 => .fr,
                 5 => .pl,
                 else => .en,
             };
-            recorder_pipeline.cfg.language = lang.code();
-            i18n.I18n.global.setLanguage(lang);
+            i18n.I18n.global.setLanguage(base_lang);
         }
 
         if (ui_state.action_open_folder_requested) {
@@ -845,6 +911,7 @@ pub fn runUi(allocator: std.mem.Allocator, cfg: config.Config, headless_test_ms:
         // Update live stats from pipeline
         const snap = global_stats.readSnapshot();
         ui_state.state = @intFromEnum(snap.state);
+        ui_state.stream_is_live = recorder_pipeline.stream_live.load(.monotonic);
         ui_state.duration_sec = @as(f64, @floatFromInt(snap.duration_nanos)) / 1e9;
         ui_state.file_bytes = snap.file_bytes;
         if (ui_state.duration_sec > 0.1) {

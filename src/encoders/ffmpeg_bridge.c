@@ -1830,6 +1830,118 @@ MuxerContext* ffmpeg_muxer_create(
     return m;
 }
 
+MuxerContext* ffmpeg_muxer_create_stream(
+    const char *stream_url,
+    const VideoEncoderContext *encoder_ctx,
+    uint32_t audio_bitrate_kbps
+) {
+    if (!stream_url || stream_url[0] == '\0' || !encoder_ctx || !encoder_ctx->codec_ctx) return NULL;
+    MuxerContext *m = (MuxerContext*)calloc(1, sizeof(MuxerContext));
+    if (!m) return NULL;
+
+    InitializeSRWLock(&m->lock);
+    m->video_packet = av_packet_alloc();
+    if (!m->video_packet) {
+        free(m);
+        return NULL;
+    }
+
+    const char *fmt_name = "flv";
+    if (strncmp(stream_url, "srt:", 4) == 0 || strncmp(stream_url, "udp:", 4) == 0) {
+        fmt_name = "mpegts";
+    }
+
+    int ret = avformat_alloc_output_context2(&m->fmt_ctx, NULL, fmt_name, stream_url);
+    if (ret < 0 || !m->fmt_ctx) {
+        av_packet_free(&m->video_packet);
+        free(m);
+        return NULL;
+    }
+
+    m->fmt_ctx->max_interleave_delta = 500000;
+    m->video_stream = avformat_new_stream(m->fmt_ctx, NULL);
+    if (!m->video_stream) {
+        avformat_free_context(m->fmt_ctx);
+        av_packet_free(&m->video_packet);
+        free(m);
+        return NULL;
+    }
+    m->video_stream->id = 0;
+    m->video_stream->time_base = encoder_ctx->codec_ctx->time_base;
+    avcodec_parameters_from_context(m->video_stream->codecpar, encoder_ctx->codec_ctx);
+    m->video_stream->codecpar->color_range = encoder_ctx->codec_ctx->color_range;
+    m->video_stream->codecpar->color_space = encoder_ctx->codec_ctx->colorspace;
+    m->video_stream->codecpar->color_primaries = encoder_ctx->codec_ctx->color_primaries;
+    m->video_stream->codecpar->color_trc = encoder_ctx->codec_ctx->color_trc;
+    m->encoder_time_base = encoder_ctx->codec_ctx->time_base;
+    if (m->encoder_time_base.num == 0 || m->encoder_time_base.den == 0) {
+        m->encoder_time_base = (AVRational){1, (int)(encoder_ctx->fps ? encoder_ctx->fps : 60)};
+    }
+    m->fps = encoder_ctx->fps ? encoder_ctx->fps : 60;
+
+    m->sample_rate = 48000;
+    m->channels = 2;
+    const AVCodec *audio_codec = avcodec_find_encoder(AV_CODEC_ID_AAC);
+    if (audio_codec) {
+        struct AudioTrackState *tr = &m->audio_tracks[0];
+        tr->title = "Stream Mix";
+        tr->codec_ctx = avcodec_alloc_context3(audio_codec);
+        if (tr->codec_ctx) {
+            tr->codec_ctx->sample_rate = 48000;
+            av_channel_layout_default(&tr->codec_ctx->ch_layout, 2);
+            tr->codec_ctx->sample_fmt = AV_SAMPLE_FMT_FLTP;
+            tr->codec_ctx->bit_rate = (int64_t)(audio_bitrate_kbps >= 64 ? audio_bitrate_kbps : 160) * 1000;
+            tr->codec_ctx->time_base = (AVRational){1, 48000};
+            tr->codec_ctx->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
+            if (avcodec_open2(tr->codec_ctx, audio_codec, NULL) >= 0) {
+                tr->stream = avformat_new_stream(m->fmt_ctx, NULL);
+                if (tr->stream) {
+                    tr->stream->id = 1;
+                    tr->stream->time_base = tr->codec_ctx->time_base;
+                    avcodec_parameters_from_context(tr->stream->codecpar, tr->codec_ctx);
+                    tr->frame = av_frame_alloc();
+                    int fs = tr->codec_ctx->frame_size ? tr->codec_ctx->frame_size : 1024;
+                    tr->frame->nb_samples = fs;
+                    tr->frame->format = tr->codec_ctx->sample_fmt;
+                    av_channel_layout_copy(&tr->frame->ch_layout, &tr->codec_ctx->ch_layout);
+                    av_frame_get_buffer(tr->frame, 0);
+                    tr->packet = av_packet_alloc();
+                    tr->fifo = av_audio_fifo_alloc(tr->codec_ctx->sample_fmt, 2, fs * 4);
+                    tr->next_pts = 0;
+                    m->audio_track_count = 1;
+                } else {
+                    avcodec_free_context(&tr->codec_ctx);
+                }
+            } else {
+                avcodec_free_context(&tr->codec_ctx);
+            }
+        }
+    }
+
+    if (!(m->fmt_ctx->oformat->flags & AVFMT_NOFILE)) {
+        AVDictionary *io_opts = NULL;
+        av_dict_set(&io_opts, "rw_timeout", "5000000", 0);
+        av_dict_set(&io_opts, "flvflags", "no_duration_filesize", 0);
+        ret = avio_open2(&m->fmt_ctx->pb, stream_url, AVIO_FLAG_WRITE, NULL, &io_opts);
+        av_dict_free(&io_opts);
+        if (ret < 0) {
+            ffmpeg_muxer_close(m);
+            return NULL;
+        }
+    }
+
+    AVDictionary *hdr_opts = NULL;
+    av_dict_set(&hdr_opts, "flvflags", "no_duration_filesize", 0);
+    ret = avformat_write_header(m->fmt_ctx, &hdr_opts);
+    av_dict_free(&hdr_opts);
+    if (ret < 0) {
+        ffmpeg_muxer_close(m);
+        return NULL;
+    }
+
+    return m;
+}
+
 int ffmpeg_muxer_write_video_packet(MuxerContext *m, const EncodedPacket *pkt) {
     if (!m || !m->fmt_ctx || !m->video_stream || !m->video_packet || !pkt || !pkt->data || pkt->size == 0) return -1;
 
