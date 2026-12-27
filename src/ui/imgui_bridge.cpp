@@ -20,6 +20,7 @@
 #include <psapi.h>
 #include <math.h>
 #include "camera_engine.h"
+#include "screenshot_engine.h"
 
 extern "C" void lifescreen_dsp_test_mic_process_ex(
     float* samples,
@@ -1142,29 +1143,117 @@ static void cleanup_render_target(void) {
     }
 }
 
+static bool g_hotkey_stream_triggered = false;
+static bool g_hotkey_shot_region_triggered = false;
+static bool g_hotkey_shot_full_triggered = false;
+
+struct KeybindSlot {
+    UINT mods;
+    UINT vk;
+    bool was_down;
+};
+
+static KeybindSlot g_keybinds[5] = {
+    { 0, VK_F9, false },
+    { MOD_CONTROL | MOD_SHIFT, 'P', false },
+    { MOD_CONTROL | MOD_SHIFT, 'L', false },
+    { MOD_CONTROL | MOD_SHIFT, 'S', false },
+    { MOD_CONTROL | MOD_SHIFT, 'F', false },
+};
+static int g_listeningKeybind = -1;
+
+static void format_keybind(const KeybindSlot* kb, char* out, size_t max_len) {
+    out[0] = '\0';
+    if (!kb || kb->vk == 0) {
+        snprintf(out, max_len, "None");
+        return;
+    }
+    if (kb->mods & MOD_CONTROL) strncat(out, "Ctrl + ", max_len - strlen(out) - 1);
+    if (kb->mods & MOD_SHIFT) strncat(out, "Shift + ", max_len - strlen(out) - 1);
+    if (kb->mods & MOD_ALT) strncat(out, "Alt + ", max_len - strlen(out) - 1);
+    char kname[64] = { 0 };
+    if (kb->vk >= VK_F1 && kb->vk <= VK_F12) {
+        snprintf(kname, sizeof(kname), "F%u", (unsigned int)(kb->vk - VK_F1 + 1));
+    } else if ((kb->vk >= 'A' && kb->vk <= 'Z') || (kb->vk >= '0' && kb->vk <= '9')) {
+        snprintf(kname, sizeof(kname), "%c", (char)kb->vk);
+    } else if (kb->vk == VK_SNAPSHOT) {
+        snprintf(kname, sizeof(kname), "PrintScr");
+    } else if (kb->vk == VK_SPACE) {
+        snprintf(kname, sizeof(kname), "Space");
+    } else if (kb->vk == VK_INSERT) {
+        snprintf(kname, sizeof(kname), "Insert");
+    } else if (kb->vk == VK_HOME) {
+        snprintf(kname, sizeof(kname), "Home");
+    } else if (kb->vk == VK_END) {
+        snprintf(kname, sizeof(kname), "End");
+    } else {
+        UINT sc = MapVirtualKeyW(kb->vk, MAPVK_VK_TO_VSC);
+        wchar_t wbuf[32] = { 0 };
+        if (sc != 0 && GetKeyNameTextW((LONG)(sc << 16), wbuf, 31) > 0) {
+            WideCharToMultiByte(CP_UTF8, 0, wbuf, -1, kname, 63, NULL, NULL);
+        } else {
+            snprintf(kname, sizeof(kname), "VK_%u", (unsigned int)kb->vk);
+        }
+    }
+    strncat(out, kname, max_len - strlen(out) - 1);
+}
+
+static void reregister_all_keybinds(void) {
+    if (!g_hWnd) return;
+    for (int i = 0; i < 5; i++) {
+        UnregisterHotKey(g_hWnd, 101 + i);
+        if (g_keybinds[i].vk != 0) {
+            RegisterHotKey(g_hWnd, 101 + i, g_keybinds[i].mods, g_keybinds[i].vk);
+        }
+    }
+}
+
+static void poll_keybind_capture(void) {
+    if (g_listeningKeybind < 0 || g_listeningKeybind >= 5) return;
+    if (GetAsyncKeyState(VK_ESCAPE) & 0x8000) {
+        g_listeningKeybind = -1;
+        return;
+    }
+    UINT mods = 0;
+    if (GetAsyncKeyState(VK_CONTROL) & 0x8000) mods |= MOD_CONTROL;
+    if (GetAsyncKeyState(VK_SHIFT) & 0x8000) mods |= MOD_SHIFT;
+    if (GetAsyncKeyState(VK_MENU) & 0x8000) mods |= MOD_ALT;
+
+    for (UINT vk = 8; vk <= 254; vk++) {
+        if (vk == VK_CONTROL || vk == VK_LCONTROL || vk == VK_RCONTROL) continue;
+        if (vk == VK_SHIFT || vk == VK_LSHIFT || vk == VK_RSHIFT) continue;
+        if (vk == VK_MENU || vk == VK_LMENU || vk == VK_RMENU) continue;
+        if (vk == VK_LWIN || vk == VK_RWIN || vk == VK_ESCAPE) continue;
+        if (GetAsyncKeyState((int)vk) & 0x8000) {
+            g_keybinds[g_listeningKeybind].mods = mods;
+            g_keybinds[g_listeningKeybind].vk = vk;
+            g_keybinds[g_listeningKeybind].was_down = true;
+            reregister_all_keybinds();
+            g_listeningKeybind = -1;
+            return;
+        }
+    }
+}
+
+static bool keybind_combo_down(const KeybindSlot* kb) {
+    if (!kb || kb->vk == 0) return false;
+    bool ctrl_req = (kb->mods & MOD_CONTROL) != 0;
+    bool shift_req = (kb->mods & MOD_SHIFT) != 0;
+    bool alt_req = (kb->mods & MOD_ALT) != 0;
+    bool ctrl_down = (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0;
+    bool shift_down = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
+    bool alt_down = (GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
+    if (ctrl_req != ctrl_down || shift_req != shift_down || alt_req != alt_down) return false;
+    return (GetAsyncKeyState((int)kb->vk) & 0x8000) != 0;
+}
+
 static void apply_hotkey_preset(int preset) {
     if (g_currentHotkeyPreset == preset && g_hWnd) return;
-    if (g_hWnd) {
-        UnregisterHotKey(g_hWnd, 101);
-        switch (preset) {
-            case 0: // F9 (Recommended for gaming)
-                RegisterHotKey(g_hWnd, 101, 0, VK_F9);
-                break;
-            case 1: // F10
-                RegisterHotKey(g_hWnd, 101, 0, VK_F10);
-                break;
-            case 2: // Ctrl+Shift+R
-                RegisterHotKey(g_hWnd, 101, MOD_CONTROL | MOD_SHIFT, 'R');
-                break;
-            case 3: // Alt+F9
-                RegisterHotKey(g_hWnd, 101, MOD_ALT, VK_F9);
-                break;
-            default:
-                RegisterHotKey(g_hWnd, 101, 0, VK_F9);
-                break;
-        }
-        g_currentHotkeyPreset = preset;
-    }
+    g_currentHotkeyPreset = preset;
+    if (preset == 1) { g_keybinds[0].mods = 0; g_keybinds[0].vk = VK_F10; }
+    else if (preset == 2) { g_keybinds[0].mods = MOD_CONTROL | MOD_SHIFT; g_keybinds[0].vk = 'R'; }
+    else if (preset == 3) { g_keybinds[0].mods = MOD_ALT; g_keybinds[0].vk = VK_F9; }
+    reregister_all_keybinds();
 }
 
 static LRESULT CALLBACK OverlayWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam) {
@@ -1595,6 +1684,9 @@ static LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
         case WM_HOTKEY:
             if (wParam == 101) g_hotkey_start_triggered = true;
             if (wParam == 102) g_hotkey_pause_triggered = true;
+            if (wParam == 103) g_hotkey_stream_triggered = true;
+            if (wParam == 104) g_hotkey_shot_region_triggered = true;
+            if (wParam == 105) g_hotkey_shot_full_triggered = true;
             return 0;
         case WM_SYSCOMMAND:
             if ((wParam & 0xfff0) == SC_KEYMENU) return 0;
@@ -1934,9 +2026,8 @@ bool imgui_window_create(int width, int height, const char* title) {
 
     create_render_target();
 
-    // Default hotkeys: F9 (preset 0) and Ctrl+Shift+P for pause
     apply_hotkey_preset(0);
-    RegisterHotKey(g_hWnd, 102, MOD_CONTROL | MOD_SHIFT, 'P');
+    reregister_all_keybinds();
 
     // Initialize ImGui
     IMGUI_CHECKVERSION();
@@ -2701,6 +2792,37 @@ void imgui_window_render_ui(UiState* state) {
     snprintf(cam_cfg.web_url, sizeof(cam_cfg.web_url), "%s", state->camera_web_url);
     camera_engine_update_settings(&cam_cfg);
 
+    poll_keybind_capture();
+    if (g_listeningKeybind < 0) {
+        if (g_hotkey_stream_triggered) {
+            g_hotkey_stream_triggered = false;
+            if (!is_recording) {
+                state->stream_enabled = true;
+                state->action_start_requested = true;
+            } else {
+                state->action_stop_requested = true;
+            }
+        }
+        if (g_hotkey_shot_region_triggered) {
+            g_hotkey_shot_region_triggered = false;
+            if (screenshot_capture_region_interactive(g_hWnd)) {
+                char spath[512] = { 0 };
+                if (screenshot_save_png(state->output_dir, spath, sizeof(spath))) {
+                    show_saved_recording_toast(spath, state->output_dir, 0.0, lang);
+                }
+            }
+        }
+        if (g_hotkey_shot_full_triggered) {
+            g_hotkey_shot_full_triggered = false;
+            if (screenshot_capture_fullscreen()) {
+                char spath[512] = { 0 };
+                if (screenshot_save_png(state->output_dir, spath, sizeof(spath))) {
+                    show_saved_recording_toast(spath, state->output_dir, 0.0, lang);
+                }
+            }
+        }
+    }
+
     int max_hz = get_monitor_refresh_rate();
     if (max_hz < 10) max_hz = 60;
     if (state->target_fps < 10) {
@@ -2711,7 +2833,6 @@ void imgui_window_render_ui(UiState* state) {
         state->action_settings_changed = true;
     }
 
-    // Apply hotkey preset if changed
     apply_hotkey_preset(state->hotkey_start_stop_preset);
 
     if (g_hOverlayWnd) {
@@ -4270,6 +4391,202 @@ void imgui_window_render_ui(UiState* state) {
             ImGui::EndTabItem();
         }
 
+        if (ImGui::BeginTabItem(ic("\xEE\x9C\xA2", tr(lang, "Screenshots", "Скріншоти", "截图", "Screenshots", "Captures", "Zrzuty")))) {
+            static int s_shotTool = 0;
+            static float s_shotColor[4] = { 0.96f, 0.22f, 0.28f, 1.0f };
+            static float s_shotThick = 4.0f;
+            static ScreenshotFilterConfig s_shotFilters = { 0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 0 };
+            static bool s_shotDrawing = false;
+            static char s_shotStatus[192] = "";
+
+            ImGui::Spacing();
+            float sh_w = ImGui::GetContentRegionAvail().x;
+            float sh_h = ImGui::GetContentRegionAvail().y;
+            float sh_gap = ImGui::GetStyle().ItemSpacing.x;
+            float sh_side_w = (sh_w > 640.0f) ? 290.0f : 230.0f;
+            float sh_canvas_w = sh_w - sh_side_w - sh_gap;
+
+            ImGui::PushStyleColor(ImGuiCol_ChildBg, theme_card_bg());
+            ImGui::BeginChild("ShotCanvasCard", ImVec2(sh_canvas_w, sh_h), true, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+            {
+                void* sh_srv = NULL;
+                int img_w = 0, img_h = 0;
+                screenshot_set_filters(&s_shotFilters);
+                bool has_shot = screenshot_get_dx11_preview(g_pd3dDevice, g_pd3dDeviceContext, &sh_srv, &img_w, &img_h);
+                ImVec2 cav = ImGui::GetContentRegionAvail();
+                if (has_shot && sh_srv && img_w > 0 && img_h > 0) {
+                    float asp = (float)img_w / (float)img_h;
+                    float dw = cav.x;
+                    float dh = dw / asp;
+                    if (dh > cav.y) { dh = cav.y; dw = dh * asp; }
+                    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (cav.x - dw) * 0.5f);
+                    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (cav.y - dh) * 0.5f);
+                    ImVec2 p0 = ImGui::GetCursorScreenPos();
+                    ImGui::Image((ImTextureID)(intptr_t)sh_srv, ImVec2(dw, dh));
+                    bool hovered = ImGui::IsItemHovered();
+
+                    ImVec2 mp = ImGui::GetIO().MousePos;
+                    float sx = (mp.x - p0.x) * ((float)img_w / (dw > 1.0f ? dw : 1.0f));
+                    float sy = (mp.y - p0.y) * ((float)img_h / (dh > 1.0f ? dh : 1.0f));
+                    if (sx < 0.0f) sx = 0.0f;
+                    if (sy < 0.0f) sy = 0.0f;
+                    if (sx > (float)img_w) sx = (float)img_w;
+                    if (sy > (float)img_h) sy = (float)img_h;
+
+                    uint32_t col_rgba = ((uint32_t)(s_shotColor[0] * 255.0f) << 24) |
+                                        ((uint32_t)(s_shotColor[1] * 255.0f) << 16) |
+                                        ((uint32_t)(s_shotColor[2] * 255.0f) << 8) |
+                                        ((uint32_t)(s_shotColor[3] * 255.0f));
+
+                    if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+                        s_shotDrawing = true;
+                        screenshot_begin_stroke(s_shotTool, sx, sy, col_rgba, s_shotThick);
+                    }
+                    if (s_shotDrawing) {
+                        if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+                            screenshot_update_stroke(sx, sy);
+                        } else {
+                            screenshot_end_stroke();
+                            s_shotDrawing = false;
+                        }
+                    }
+                    if (hovered) {
+                        ImGui::SetMouseCursor(ImGuiMouseCursor_Arrow);
+                    }
+                } else {
+                    const char* empty_msg = tr(lang,
+                        "Take a Full Screen or Region screenshot to start editing, blurring, and annotating",
+                        "Зробіть знімок усього екрана або частини, щоб покращити, підкреслити чи заблюрити",
+                        "截取全屏或选区即可开始编辑、打码和标注",
+                        "Vollbild- oder Bereichs-Screenshot erstellen zum Bearbeiten",
+                        "Prenez une capture pour éditer, flouter et annoter",
+                        "Zrób zrzut ekranu, aby edytować, rozmazać i zaznaczyć");
+                    ImVec2 tsz = ImGui::CalcTextSize(empty_msg);
+                    ImGui::SetCursorPosX((cav.x - tsz.x) * 0.5f);
+                    ImGui::SetCursorPosY((cav.y - tsz.y) * 0.5f);
+                    ImGui::TextDisabled("%s", empty_msg);
+                }
+            }
+            ImGui::EndChild();
+            ImGui::PopStyleColor();
+
+            ImGui::SameLine();
+
+            ImGui::PushStyleColor(ImGuiCol_ChildBg, theme_card_bg());
+            ImGui::BeginChild("ShotToolsCard", ImVec2(sh_side_w, sh_h), true);
+            {
+                float tw = ImGui::GetContentRegionAvail().x;
+                ImGui::TextColored(theme_accent_color(), "%s", tr(lang, "SCREENSHOT STUDIO", "СТУДІЯ СКРІНШОТІВ", "截图工作室", "SCREENSHOT-STUDIO", "STUDIO CAPTURES", "STUDIO ZRZUTÓW"));
+                ImGui::Separator();
+                ImGui::Spacing();
+
+                float cap_w = (tw - sh_gap) * 0.5f;
+                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.14f, 0.48f, 0.88f, 1.0f));
+                ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
+                if (ImGui::Button(tr(lang, "Full Screen", "Весь екран", "全屏", "Vollbild", "Plein écran", "Pełny ekran"), ImVec2(cap_w, 30.0f))) {
+                    screenshot_capture_fullscreen();
+                    s_shotStatus[0] = '\0';
+                }
+                ImGui::SameLine();
+                if (ImGui::Button(tr(lang, "Region Snip", "Область", "选区", "Bereich", "Zone", "Obszar"), ImVec2(cap_w, 30.0f))) {
+                    screenshot_capture_region_interactive(g_hWnd);
+                    s_shotStatus[0] = '\0';
+                }
+                ImGui::PopStyleColor(2);
+
+                ImGui::Spacing();
+                ImGui::TextDisabled("%s", tr(lang, "Annotation & Blur Tools:", "Інструменти (малювання / блюр):", "标注与模糊工具:", "Werkzeuge:", "Outils :", "Narzędzia:"));
+                const char* tnames[6] = {
+                    tr(lang, "Pen", "Перо", "画笔", "Stift", "Stylo", "Pióro"),
+                    tr(lang, "Marker", "Маркер", "荧光笔", "Marker", "Surlign.", "Marker"),
+                    tr(lang, "Line", "Лінія", "直线", "Linie", "Ligne", "Linia"),
+                    tr(lang, "Arrow", "Стрілка", "箭头", "Pfeil", "Flèche", "Strzałka"),
+                    tr(lang, "Box", "Рамка", "方框", "Rahmen", "Cadre", "Ramka"),
+                    tr(lang, "Blur", "Блюр", "打码", "Unscharf", "Flou", "Rozmyj")
+                };
+                float tb_w = (tw - sh_gap * 2.0f) / 3.0f;
+                for (int ti = 0; ti < 6; ti++) {
+                    if (ti % 3 != 0) ImGui::SameLine();
+                    bool act = (s_shotTool == ti);
+                    if (act) {
+                        ImGui::PushStyleColor(ImGuiCol_Button, ti == 5 ? ImVec4(0.68f, 0.24f, 0.88f, 1.0f) : ImVec4(0.14f, 0.50f, 0.92f, 1.0f));
+                        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
+                    }
+                    char tbid[32];
+                    snprintf(tbid, sizeof(tbid), "%s##ShTool%d", tnames[ti], ti);
+                    if (ImGui::Button(tbid, ImVec2(tb_w, 26.0f))) s_shotTool = ti;
+                    if (act) ImGui::PopStyleColor(2);
+                }
+
+                ImGui::Spacing();
+                ImGui::ColorEdit4(tr(lang, "Color##Sh", "Колір##Sh", "颜色##Sh", "Farbe##Sh", "Couleur##Sh", "Kolor##Sh"), s_shotColor, ImGuiColorEditFlags_NoInputs);
+                ImGui::SameLine();
+                ImGui::SetNextItemWidth(-1.0f);
+                ImGui::SliderFloat("##ShThick", &s_shotThick, 2.0f, 20.0f, tr(lang, "Size: %.0f px", "Розмір: %.0f px", "粗细: %.0f px", "Größe: %.0f px", "Taille : %.0f px", "Rozmiar: %.0f px"));
+
+                if (ImGui::Button(tr(lang, "Undo", "Назад", "撤销", "Rückg.", "Annuler", "Cofnij"), ImVec2(cap_w, 24.0f))) {
+                    screenshot_undo_annotation();
+                }
+                ImGui::SameLine();
+                if (ImGui::Button(tr(lang, "Clear", "Очистити", "清空", "Leeren", "Effacer", "Wyczyść"), ImVec2(cap_w, 24.0f))) {
+                    screenshot_clear_annotations();
+                }
+
+                ImGui::Spacing();
+                ImGui::Separator();
+                ImGui::Spacing();
+
+                ImGui::TextDisabled("%s", tr(lang, "Enhancement & Effects:", "Покращення та ефекти:", "画质增强与滤镜:", "Bildverbesserung:", "Amélioration :", "Poprawa obrazu:"));
+                const char* spresets[6] = {
+                    tr(lang, "Original", "Оригінал", "原图", "Original", "Original", "Oryginał"),
+                    tr(lang, "Warm", "Теплий", "暖色", "Warm", "Chaud", "Ciepły"),
+                    tr(lang, "Cool", "Холодний", "冷色", "Kühl", "Froid", "Chłodny"),
+                    tr(lang, "B&W", "Ч/Б", "黑白", "S/W", "N&B", "Cz-B"),
+                    tr(lang, "Sepia", "Сепія", "复古", "Sepia", "Sépia", "Sepia"),
+                    tr(lang, "Invert", "Інверсія", "反色", "Invert.", "Inverser", "Negatyw")
+                };
+                ImGui::SetNextItemWidth(-1.0f);
+                ImGui::Combo("##ShPreset", &s_shotFilters.color_preset, spresets, 6);
+                ImGui::SetNextItemWidth(-1.0f);
+                ImGui::SliderFloat("##ShBr", &s_shotFilters.brightness, -0.4f, 0.4f, tr(lang, "Brightness: %+.2f", "Яскравість: %+.2f", "亮度: %+.2f", "Helligk.: %+.2f", "Luminosité : %+.2f", "Jasność: %+.2f"));
+                ImGui::SetNextItemWidth(-1.0f);
+                ImGui::SliderFloat("##ShCt", &s_shotFilters.contrast, 0.5f, 1.8f, tr(lang, "Contrast: %.2f", "Контраст: %.2f", "对比度: %.2f", "Kontrast: %.2f", "Contraste : %.2f", "Kontrast: %.2f"));
+                ImGui::SetNextItemWidth(-1.0f);
+                ImGui::SliderFloat("##ShSt", &s_shotFilters.saturation, 0.0f, 2.0f, tr(lang, "Saturation: %.2f", "Насиченість: %.2f", "饱和度: %.2f", "Sättigung: %.2f", "Saturation : %.2f", "Nasycenie: %.2f"));
+                ImGui::SetNextItemWidth(-1.0f);
+                ImGui::SliderFloat("##ShSp", &s_shotFilters.sharpness, 0.0f, 1.0f, tr(lang, "Sharpness: %.2f", "Різкість: %.2f", "锐度: %.2f", "Schärfe: %.2f", "Netteté : %.2f", "Ostrość: %.2f"));
+                ImGui::SetNextItemWidth(-1.0f);
+                ImGui::SliderFloat("##ShVg", &s_shotFilters.vignette, 0.0f, 1.0f, tr(lang, "Vignette: %.2f", "Віньєтка: %.2f", "暗角: %.2f", "Vignette: %.2f", "Vignette : %.2f", "Winieta: %.2f"));
+
+                ImGui::Spacing();
+                ImGui::BeginDisabled(!screenshot_has_image());
+                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.12f, 0.62f, 0.36f, 1.0f));
+                ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
+                if (ImGui::Button(tr(lang, "Save PNG", "Зберегти PNG", "保存 PNG", "PNG speichern", "Sauver PNG", "Zapisz PNG"), ImVec2(cap_w, 30.0f))) {
+                    char spath[512] = { 0 };
+                    if (screenshot_save_png(state->output_dir, spath, sizeof(spath))) {
+                        snprintf(s_shotStatus, sizeof(s_shotStatus), "%s", tr(lang, "Saved PNG!", "PNG збережено!", "已保存 PNG！", "Gespeichert!", "Sauvegardé !", "Zapisano!"));
+                        show_saved_recording_toast(spath, state->output_dir, 0.0, lang);
+                    }
+                }
+                ImGui::PopStyleColor(2);
+                ImGui::SameLine();
+                if (ImGui::Button(tr(lang, "Copy (Ctrl+V)", "Копіювати", "复制", "Kopieren", "Copier", "Kopiuj"), ImVec2(cap_w, 30.0f))) {
+                    if (screenshot_copy_to_clipboard(g_hWnd)) {
+                        snprintf(s_shotStatus, sizeof(s_shotStatus), "%s", tr(lang, "Copied to clipboard!", "Скопійовано в буфер!", "已复制！", "Kopiert!", "Copié !", "Skopiowano!"));
+                    }
+                }
+                ImGui::EndDisabled();
+                if (s_shotStatus[0] != '\0') {
+                    ImGui::Spacing();
+                    ImGui::TextColored(ImVec4(0.24f, 0.86f, 0.50f, 1.0f), "%s", s_shotStatus);
+                }
+            }
+            ImGui::EndChild();
+            ImGui::PopStyleColor();
+            ImGui::EndTabItem();
+        }
+
         if (ImGui::BeginTabItem(ic("\xEE\x9C\x93", tr(lang, "Settings", "Налаштування", "设置", "Einstellungen", "Paramètres", "Ustawienia")))) {
             ImGui::Spacing();
 
@@ -5199,28 +5516,54 @@ tr(lang, "MOV (*.mov - Video Editing / QuickTime)", "MOV (*.mov - Монтаж �
                             tr(lang, "Global Hotkeys:", "Глобальні комбінації клавіш:", "全局快捷键:", "Globale Tastenkürzel:", "Raccourcis globaux :", "Globalne skróty klawiszowe:"));
                         ImGui::Spacing();
 
-                        const char* hotkey_presets[] = {
-                            tr(lang, "F9 (Recommended for gaming)", "F9 (Рекомендовано для ігор)", "F9 (游戏录制推荐)", "F9 (Empfohlen für Spiele)", "F9 (Recommandé pour les jeux)", "F9 (Zalecane do gier)"),
-                            "F10",
-                            "Ctrl + Shift + R",
-                            "Alt + F9 (NVIDIA ShadowPlay)"
+                        const char* bind_labels[5] = {
+                            tr(lang, "Start / Stop Recording", "Старт / Зупинка запису", "开始 / 停止录制", "Aufnahme Start / Stopp", "Démarrer / Arrêter", "Start / Stop nagrywania"),
+                            tr(lang, "Pause / Resume Recording", "Пауза / Продовжити запис", "暂停 / 继续录制", "Pause / Fortsetzen", "Pause / Reprendre", "Pauza / Wznów"),
+                            tr(lang, "Start / Stop Live Stream", "Старт / Зупинка ефіру", "开始 / 停止直播", "Stream Start / Stopp", "Démarrer / Arrêter le direct", "Start / Stop transmisji"),
+                            tr(lang, "Screenshot (Region Snip)", "Скріншот (вибір області)", "选区截图", "Bereichs-Screenshot", "Capture de zone", "Zrzut obszaru"),
+                            tr(lang, "Screenshot (Full Screen)", "Скріншот (увесь екран)", "全屏截图", "Vollbild-Screenshot", "Capture plein écran", "Zrzut pełnego ekranu")
                         };
 
-                        if (ImGui::Combo(
-                            tr(lang, "Start / Stop Recording", "Старт / Зупинка запису", "开始 / 停止录制", "Aufnahme Start / Stopp", "Démarrer / Arrêter l'enregistrement", "Start / Stop nagrywania"),
-                            &state->hotkey_start_stop_preset,
-                            hotkey_presets, 4)) {
-                            state->action_settings_changed = true;
+                        for (int bi = 0; bi < 5; bi++) {
+                            char kb_text[96];
+                            if (g_listeningKeybind == bi) {
+                                snprintf(kb_text, sizeof(kb_text), "%s",
+                                    tr(lang, "Press any key... (Esc cancel)", "Натисніть клавішу... (Esc скасує)", "请按键... (Esc 取消)", "Taste drücken... (Esc Abbruch)", "Appuyez sur une touche...", "Naciśnij klawisz..."));
+                            } else {
+                                format_keybind(&g_keybinds[bi], kb_text, sizeof(kb_text));
+                            }
+                            ImGui::AlignTextToFramePadding();
+                            ImGui::Text("%s", bind_labels[bi]);
+                            ImGui::SameLine(280.0f);
+                            bool is_list = (g_listeningKeybind == bi);
+                            if (is_list) {
+                                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.86f, 0.42f, 0.12f, 1.0f));
+                                ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
+                            }
+                            char bid[64];
+                            snprintf(bid, sizeof(bid), "%s##KeyBind%d", kb_text, bi);
+                            if (ImGui::Button(bid, ImVec2(240.0f, 26.0f))) {
+                                g_listeningKeybind = is_list ? -1 : bi;
+                            }
+                            if (is_list) ImGui::PopStyleColor(2);
                         }
-
-                        ImGui::TextDisabled("%s",
-                            tr(lang,
-                                "Pause / Resume Recording: Ctrl + Shift + P",
-                                "Пауза / Відновлення запису: Ctrl + Shift + P",
-                                "暂停 / 继续录制: Ctrl + Shift + P",
-                                "Aufnahme Pausieren / Fortsetzen: Ctrl + Shift + P",
-                                "Pause / Reprendre l'enregistrement : Ctrl + Shift + P",
-                                "Wstrzymaj / Wznów nagrywanie: Ctrl + Shift + P"));
+                        ImGui::Spacing();
+                        if (ImGui::SmallButton(tr(lang, "Reset Default Hotkeys", "Скинути бінди за замовчуванням", "恢复默认快捷键", "Standard-Hotkeys", "Réinitialiser", "Domyślne skróty"))) {
+                            g_keybinds[0] = { 0, VK_F9, false };
+                            g_keybinds[1] = { MOD_CONTROL | MOD_SHIFT, 'P', false };
+                            g_keybinds[2] = { MOD_CONTROL | MOD_SHIFT, 'L', false };
+                            g_keybinds[3] = { MOD_CONTROL | MOD_SHIFT, 'S', false };
+                            g_keybinds[4] = { MOD_CONTROL | MOD_SHIFT, 'F', false };
+                            g_listeningKeybind = -1;
+                            reregister_all_keybinds();
+                        }
+                        ImGui::TextDisabled("%s", tr(lang,
+                            "Click any button above and press any single key (e.g. F8) or combo (e.g. Ctrl+Alt+S).",
+                            "Клікніть по кнопці вище та натисніть будь-яку клавішу (напр. F8) або комбінацію (Ctrl+Alt+S).",
+                            "点击上方按钮后按下任意按键或组合键即可绑定。",
+                            "Klicken Sie auf eine Taste und drücken Sie die gewünschte Kombination.",
+                            "Cliquez sur un bouton puis appuyez sur la touche ou combinaison voulue.",
+                            "Kliknij przycisk powyżej i naciśnij dowolny klawisz lub kombinację."));
 
                         ImGui::Spacing();
                         ImGui::Separator();
@@ -5461,6 +5804,7 @@ void imgui_window_destroy(void) {
         Shell_NotifyIconW(NIM_DELETE, &nid);
         g_trayIconAdded = false;
     }
+    screenshot_engine_shutdown();
     if (g_hOverlayWnd) {
         DestroyWindow(g_hOverlayWnd);
         g_hOverlayWnd = NULL;
@@ -5489,33 +5833,33 @@ void imgui_window_destroy(void) {
 bool imgui_window_poll_start_hotkey(void) {
     bool triggered = g_hotkey_start_triggered;
     g_hotkey_start_triggered = false;
+    if (g_listeningKeybind < 0) {
+        bool down0 = keybind_combo_down(&g_keybinds[0]);
+        if (down0 && !g_keybinds[0].was_down) triggered = true;
+        g_keybinds[0].was_down = down0;
 
-    // Asynchronous key-state fallback: ensures F9 (or F10) triggers recording even if
-    // another app or game intercepted RegisterHotKey, or when focus is elsewhere.
-    static bool s_f9_was_down = false;
-    static bool s_f10_was_down = false;
+        bool down2 = keybind_combo_down(&g_keybinds[2]);
+        if (down2 && !g_keybinds[2].was_down) g_hotkey_stream_triggered = true;
+        g_keybinds[2].was_down = down2;
 
-    if (g_currentHotkeyPreset == 0 || g_currentHotkeyPreset == -1) {
-        SHORT keyState = GetAsyncKeyState(VK_F9);
-        bool is_down = (keyState & 0x8000) != 0;
-        if (is_down && !s_f9_was_down) {
-            triggered = true;
-        }
-        s_f9_was_down = is_down;
-    } else if (g_currentHotkeyPreset == 1) {
-        SHORT keyState = GetAsyncKeyState(VK_F10);
-        bool is_down = (keyState & 0x8000) != 0;
-        if (is_down && !s_f10_was_down) {
-            triggered = true;
-        }
-        s_f10_was_down = is_down;
+        bool down3 = keybind_combo_down(&g_keybinds[3]);
+        if (down3 && !g_keybinds[3].was_down) g_hotkey_shot_region_triggered = true;
+        g_keybinds[3].was_down = down3;
+
+        bool down4 = keybind_combo_down(&g_keybinds[4]);
+        if (down4 && !g_keybinds[4].was_down) g_hotkey_shot_full_triggered = true;
+        g_keybinds[4].was_down = down4;
     }
-
     return triggered;
 }
 
 bool imgui_window_poll_pause_hotkey(void) {
     bool triggered = g_hotkey_pause_triggered;
     g_hotkey_pause_triggered = false;
+    if (g_listeningKeybind < 0) {
+        bool down1 = keybind_combo_down(&g_keybinds[1]);
+        if (down1 && !g_keybinds[1].was_down) triggered = true;
+        g_keybinds[1].was_down = down1;
+    }
     return triggered;
 }

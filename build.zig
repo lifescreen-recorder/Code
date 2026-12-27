@@ -92,6 +92,7 @@ pub fn build(b: *std.Build) void {
         exe.root_module.addCSourceFile(.{ .file = b.path("vendor/dcimgui/dcimgui.cpp"), .flags = imgui_flags });
         exe.root_module.addCSourceFile(.{ .file = b.path("src/ui/imgui_bridge.cpp"), .flags = bridge_flags });
         exe.root_module.addCSourceFile(.{ .file = b.path("src/platform/windows/camera_engine.cpp"), .flags = bridge_flags });
+        exe.root_module.addCSourceFile(.{ .file = b.path("src/platform/windows/screenshot_engine.cpp"), .flags = bridge_flags });
 
         exe.root_module.addIncludePath(b.path("vendor/ffmpeg/include"));
         exe.root_module.addIncludePath(b.path("src/platform/windows"));
