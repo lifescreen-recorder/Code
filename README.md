@@ -12,6 +12,10 @@
 [![FFmpeg](https://img.shields.io/badge/Encoder-NVENC%20%7C%20AMF%20%7C%20QSV-007808?style=for-the-badge&logo=ffmpeg&logoColor=white)](https://ffmpeg.org)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue?style=for-the-badge)](LICENSE)
 
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20Project-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/meowlab)
+[![Monobank](https://img.shields.io/badge/Monobank-Jar%20Donate-000000?style=for-the-badge&logo=monobank&logoColor=white)](https://send.monobank.ua/jar/7cQ5hJtFDy)
+[![YouTube](https://img.shields.io/badge/YouTube-Become%20a%20Member-FF0000?style=for-the-badge&logo=youtube&logoColor=white)](https://www.youtube.com/@Baneronetwo/join)
+
 > [!WARNING]
 > ### ⚠️ Alpha Version Warning / Попередження про Альфа-версію
 > **LifeScreen is currently in early ALPHA (v0.3.0-alpha).**  
