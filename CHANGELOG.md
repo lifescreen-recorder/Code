@@ -1,3 +1,13 @@
+## [v0.1.5] - 2026-12-27
+
+### Changes:
+* feat(installer): add 14 official Inno Setup 6 languages ([c7d3acd](https://github.com/lifescreen-recorder/Code/commit/c7d3acd5b366415dcbcd6d94a74d64d2253e0318)) by @BANSAFAn
+* docs: add Ko-fi, Monobank and YouTube funding links and README badges ([94bdc51](https://github.com/lifescreen-recorder/Code/commit/94bdc51df24607fb4dd1ff9757f695da9cabd91f)) by @BANSAFAn
+* feat(hotkeys,screenshot): add customizable global keybinds for record/stream/screenshots and built-in Screenshot Studio with region snip, annotations, blur, filters, PNG save and clipboard copy ([b4dd3c3](https://github.com/lifescreen-recorder/Code/commit/b4dd3c3da3c8d23b1c12275c56c7d7a3c32a1533)) by @BANSAFAn
+* feat(stream,tray,i18n,ui): add RTMP/RTMPS/SRT live streaming tab, system tray menu, 18 languages with font fallbacks, separate mic/system WAV export, and fix UI clipping ([5ce8ea2](https://github.com/lifescreen-recorder/Code/commit/5ce8ea246c5aa9e03c3107877782cb9280a4abaf)) by @BANSAFAn
+* perf(encoder,ci,ui): improve NVENC/QSV/x264 quality, set D3D11 BT.709 color space, slim Windows DLLs with lzma2/ultra64, and polish themed UI ([3f2ef1b](https://github.com/lifescreen-recorder/Code/commit/3f2ef1ba3a81f2552a8074de24d64b49d23abb8d)) by @BANSAFAn
+* feat(ui): add Live Webcam Studio panel, GitHub auto-updater with version display, and clickable recording-saved notifications ([12643a7](https://github.com/lifescreen-recorder/Code/commit/12643a7cf996a0d9ddb138fcc6397ccfd129c433)) by @BANSAFAn
+
 ## [v0.1.4] - 2026-12-11
 
 ### Changes:
