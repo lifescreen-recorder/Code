@@ -1,0 +1,18 @@
+Package {
+    name: "qneo_codec"
+    version: "1.0.0"
+    entry: "qneo_codec.main"
+    ffi: Ffi {
+        symbols: [
+            "qneo_qpc_now_ns",
+            "qneo_fast_diff_count",
+            "qneo_fast_bgra_to_y",
+            "qneo_fast_rle_encode",
+            "qneo_fast_rle_decode",
+        ]
+        windows: Link {
+            c_sources: ["native/qneo_fast.c"]
+            c_flags: ["-O3"]
+        }
+    }
+}

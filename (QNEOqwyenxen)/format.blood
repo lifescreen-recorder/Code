@@ -1,0 +1,126 @@
+namespace qneo_codec
+
+fn push_u32_le(mut buf: Vec<u8>, v: u32) {
+    let x = v.to_u64()
+    buf.push((x & 255).to_u8())
+    buf.push(((x >> 8) & 255).to_u8())
+    buf.push(((x >> 16) & 255).to_u8())
+    buf.push(((x >> 24) & 255).to_u8())
+}
+
+fn read_u32_le(buf: Vec<u8>, off: u64) -> u32 {
+    let b0 = buf[off].to_u32()
+    let b1 = buf[off + 1].to_u32() << 8
+    let b2 = buf[off + 2].to_u32() << 16
+    let b3 = buf[off + 3].to_u32() << 24
+    b0 | b1 | b2 | b3
+}
+
+@overflow(wrap)
+pub fn qneo_checksum(data: Vec<u8>) -> u32 {
+    let hash: u32 = 2166136261
+    let i: u64 = 0
+    let n = data.len()
+    while i < n {
+        hash = hash ^ data[i].to_u32()
+        hash = hash * 16777619
+        i = i + 1
+    }
+    hash
+}
+
+pub fn qneo_encode_header(h: QneoFrameHeader) -> Vec<u8> {
+    let out = Vec.new()
+    out.push(81)
+    out.push(78)
+    out.push(69)
+    out.push(79)
+    out.push(1)
+    let ft: u8 = match h.frame_type {
+        QneoFrameType.KeyFrame => 1,
+        QneoFrameType.DeltaFrame => 2,
+        QneoFrameType.SkipFrame => 3,
+    }
+    out.push(ft)
+    let pf: u8 = match h.profile {
+        QneoProfile.UltraLite => 1,
+        QneoProfile.Balanced => 2,
+        QneoProfile.HighQuality => 3,
+        QneoProfile.Lossless => 4,
+    }
+    out.push(pf)
+    let flags: u8 = if h.chroma_subsampled { 1 } else { 0 }
+    out.push(flags)
+    push_u32_le(mut out, h.width)
+    push_u32_le(mut out, h.height)
+    push_u32_le(mut out, h.tile_size)
+    push_u32_le(mut out, h.payload_bytes)
+    push_u32_le(mut out, h.checksum)
+    push_u32_le(mut out, 0)
+    out
+}
+
+pub fn qneo_decode_header(buf: Vec<u8>) -> Option<QneoFrameHeader> {
+    if buf.len() < 32 {
+        return Option.None
+    }
+    if buf[0] != 81 || buf[1] != 78 || buf[2] != 69 || buf[3] != 79 || buf[4] != 1 {
+        return Option.None
+    }
+    let ft = match buf[5] {
+        1 => QneoFrameType.KeyFrame,
+        2 => QneoFrameType.DeltaFrame,
+        3 => QneoFrameType.SkipFrame,
+        _ => return Option.None,
+    }
+    let pf = match buf[6] {
+        1 => QneoProfile.UltraLite,
+        2 => QneoProfile.Balanced,
+        3 => QneoProfile.HighQuality,
+        4 => QneoProfile.Lossless,
+        _ => return Option.None,
+    }
+    Option.Some(QneoFrameHeader {
+        width: read_u32_le(buf, 8),
+        height: read_u32_le(buf, 12),
+        tile_size: read_u32_le(buf, 16),
+        frame_type: ft,
+        profile: pf,
+        payload_bytes: read_u32_le(buf, 20),
+        checksum: read_u32_le(buf, 24),
+        chroma_subsampled: (buf[7] & 1) != 0,
+    })
+}
+
+test "qneo header roundtrip preserves fields and magic" {
+    let h = QneoFrameHeader {
+        width: 1920,
+        height: 1080,
+        tile_size: 16,
+        frame_type: QneoFrameType.DeltaFrame,
+        profile: QneoProfile.Balanced,
+        payload_bytes: 4096,
+        checksum: 987654321,
+        chroma_subsampled: true,
+    }
+    let raw = qneo_encode_header(h)
+    assert raw.len() == 32
+    assert raw[0] == 81
+    assert raw[1] == 78
+    assert raw[2] == 69
+    assert raw[3] == 79
+
+    match qneo_decode_header(raw) {
+        Option.Some(d) => {
+            assert d.width == 1920
+            assert d.height == 1080
+            assert d.tile_size == 16
+            assert d.frame_type == QneoFrameType.DeltaFrame
+            assert d.profile == QneoProfile.Balanced
+            assert d.payload_bytes == 4096
+            assert d.checksum == 987654321
+            assert d.chroma_subsampled
+        },
+        Option.None => assert false,
+    }
+}

@@ -1,0 +1,228 @@
+namespace qneo_codec
+
+pub fn qneo_packbits_encode(input: Vec<u8>) -> Vec<u8> {
+    let out = Vec.new()
+    let n = input.len()
+    let i: u64 = 0
+    while i < n {
+        let cur = input[i]
+        let run: u64 = 1
+        while (i + run) < n && run < 128 && input[i + run] == cur {
+            run = run + 1
+        }
+        if run >= 3 {
+            let hdr: u8 = (128 + (run - 1)).to_u8()
+            out.push(hdr)
+            out.push(cur)
+            i = i + run
+        } else {
+            let lit_start = i
+            let lit_len: u64 = 0
+            while (lit_start + lit_len) < n && lit_len < 128 {
+                let p = lit_start + lit_len
+                if (p + 2) < n && input[p] == input[p + 1] && input[p] == input[p + 2] {
+                    break
+                }
+                lit_len = lit_len + 1
+            }
+            if lit_len == 0 {
+                lit_len = 1
+            }
+            out.push((lit_len - 1).to_u8())
+            let k: u64 = 0
+            while k < lit_len {
+                out.push(input[lit_start + k])
+                k = k + 1
+            }
+            i = lit_start + lit_len
+        }
+    }
+    out
+}
+
+pub fn qneo_packbits_decode(encoded: Vec<u8>) -> Vec<u8> {
+    let out = Vec.new()
+    let n = encoded.len()
+    let i: u64 = 0
+    while i < n {
+        let hdr = encoded[i]
+        i = i + 1
+        if hdr >= 128 {
+            if i >= n {
+                break
+            }
+            let count = (hdr - 128).to_u64() + 1
+            let val = encoded[i]
+            i = i + 1
+            let j: u64 = 0
+            while j < count {
+                out.push(val)
+                j = j + 1
+            }
+        } else {
+            let count = hdr.to_u64() + 1
+            let j: u64 = 0
+            while j < count && i < n {
+                out.push(encoded[i])
+                i = i + 1
+                j = j + 1
+            }
+        }
+    }
+    out
+}
+
+@overflow(wrap)
+pub fn qneo_delta_encode(prev: Vec<u8>, curr: Vec<u8>, profile: QneoProfile) -> Vec<u8> {
+    let step = qneo_quant_step(profile)
+    let n = std.num.min(prev.len(), curr.len())
+    let res = Vec.new()
+    let i: u64 = 0
+    while i < n {
+        let p = qneo_quantize(prev[i], step)
+        let c = qneo_quantize(curr[i], step)
+        res.push(c - p)
+        i = i + 1
+    }
+    qneo_packbits_encode(res)
+}
+
+@overflow(wrap)
+pub fn qneo_delta_decode(prev: Vec<u8>, encoded: Vec<u8>) -> Vec<u8> {
+    let diff = qneo_packbits_decode(encoded)
+    let n = std.num.min(prev.len(), diff.len())
+    let out = Vec.new()
+    let i: u64 = 0
+    while i < n {
+        out.push(prev[i] + diff[i])
+        i = i + 1
+    }
+    out
+}
+
+pub fn qneo_is_identical(prev: Vec<u8>, curr: Vec<u8>, profile: QneoProfile) -> bool {
+    if prev.len() != curr.len() {
+        return false
+    }
+    let step = qneo_quant_step(profile)
+    let n = prev.len()
+    let i: u64 = 0
+    while i < n {
+        if qneo_quantize(prev[i], step) != qneo_quantize(curr[i], step) {
+            return false
+        }
+        i = i + 1
+    }
+    true
+}
+
+pub fn qneo_encode_frame(cfg: QneoConfig, prev: Option<Vec<u8>>, curr: Vec<u8>, frame_index: u32) -> (QneoFrameHeader, Vec<u8>) {
+    let is_key = match prev {
+        Option.None => true,
+        Option.Some(_) => (cfg.keyframe_interval > 0 && (frame_index % cfg.keyframe_interval) == 0),
+    }
+
+    if !is_key {
+        if prev is .Some(p) {
+            if cfg.enable_skip_frames && qneo_is_identical(p, curr, cfg.profile) {
+                let empty: Vec<u8> = Vec.new()
+                let hdr = QneoFrameHeader {
+                    width: cfg.width,
+                    height: cfg.height,
+                    tile_size: cfg.tile_size,
+                    frame_type: QneoFrameType.SkipFrame,
+                    profile: cfg.profile,
+                    payload_bytes: 0,
+                    checksum: qneo_checksum(curr),
+                    chroma_subsampled: cfg.enable_chroma_subsample,
+                }
+                return (hdr, move empty)
+            }
+            let delta = qneo_delta_encode(p, curr, cfg.profile)
+            let hdr = QneoFrameHeader {
+                width: cfg.width,
+                height: cfg.height,
+                tile_size: cfg.tile_size,
+                frame_type: QneoFrameType.DeltaFrame,
+                profile: cfg.profile,
+                payload_bytes: delta.len().to_u32(),
+                checksum: qneo_checksum(curr),
+                chroma_subsampled: cfg.enable_chroma_subsample,
+            }
+            return (hdr, move delta)
+        }
+    }
+
+    let step = qneo_quant_step(cfg.profile)
+    let quant = Vec.new()
+    let i: u64 = 0
+    while i < curr.len() {
+        quant.push(qneo_quantize(curr[i], step))
+        i = i + 1
+    }
+    let payload = qneo_packbits_encode(quant)
+    let hdr = QneoFrameHeader {
+        width: cfg.width,
+        height: cfg.height,
+        tile_size: cfg.tile_size,
+        frame_type: QneoFrameType.KeyFrame,
+        profile: cfg.profile,
+        payload_bytes: payload.len().to_u32(),
+        checksum: qneo_checksum(curr),
+        chroma_subsampled: cfg.enable_chroma_subsample,
+    }
+    (hdr, move payload)
+}
+
+test "packbits roundtrip handles runs and noisy literals" {
+    let data = Vec.new()
+    let i: u64 = 0
+    while i < 50 {
+        data.push(77)
+        i = i + 1
+    }
+    data.push(1)
+    data.push(2)
+    data.push(3)
+    data.push(4)
+    data.push(5)
+    let enc = qneo_packbits_encode(data)
+    assert enc.len() < 12
+    let dec = qneo_packbits_decode(enc)
+    assert dec.len() == data.len()
+    assert dec[0] == 77
+    assert dec[49] == 77
+    assert dec[50] == 1
+    assert dec[54] == 5
+}
+
+test "qneo skip frame emits zero payload for identical frames" {
+    let cfg = qneo_default_config(64, 64, QneoProfile.Lossless)
+    let f: Vec<u8> = Vec.new()
+    let i: u64 = 0
+    while i < 64 {
+        f.push(90)
+        i = i + 1
+    }
+    let (h, payload) = qneo_encode_frame(cfg, Option.Some<Vec<u8>>(f.clone()), f, 1)
+    assert h.frame_type == QneoFrameType.SkipFrame
+    assert payload.len() == 0
+}
+
+test "qneo delta lossless roundtrip matches original frame" {
+    let prev = Vec.new()
+    let curr = Vec.new()
+    let i: u64 = 0
+    while i < 128 {
+        prev.push(40)
+        curr.push(if i == 17 || i == 99 { 215 } else { 40 })
+        i = i + 1
+    }
+    let enc = qneo_delta_encode(prev, curr, QneoProfile.Lossless)
+    assert enc.len() < 20
+    let dec = qneo_delta_decode(prev, enc)
+    assert dec.len() == 128
+    assert dec[17] == 215
+    assert dec[99] == 215
+    assert dec[0] == 40
+}
