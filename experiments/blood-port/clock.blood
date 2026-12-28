@@ -1,0 +1,57 @@
+namespace lifescreen_blood
+
+@derive(Copy)
+pub struct MonotonicClock {
+    start_time_nanos: u64,
+    pause_start_nanos: u64,
+    total_paused_nanos: u64,
+    is_paused: bool,
+}
+
+pub fn clock_start(now_nanos: u64) -> MonotonicClock {
+    MonotonicClock {
+        start_time_nanos: now_nanos,
+        pause_start_nanos: 0,
+        total_paused_nanos: 0,
+        is_paused: false,
+    }
+}
+
+pub fn clock_pause(mut c: MonotonicClock, now_nanos: u64) {
+    if !c.is_paused {
+        c.pause_start_nanos = now_nanos
+        c.is_paused = true
+    }
+}
+
+pub fn clock_resume(mut c: MonotonicClock, now_nanos: u64) {
+    if c.is_paused {
+        if now_nanos > c.pause_start_nanos {
+            c.total_paused_nanos = c.total_paused_nanos + (now_nanos - c.pause_start_nanos)
+        }
+        c.is_paused = false
+        c.pause_start_nanos = 0
+    }
+}
+
+pub fn clock_pts_nanos(c: MonotonicClock, now_nanos: u64) -> u64 {
+    let cur = if c.is_paused { c.pause_start_nanos } else { now_nanos }
+    let base = c.start_time_nanos + c.total_paused_nanos
+    if cur <= base {
+        0
+    } else {
+        cur - base
+    }
+}
+
+test "monotonic clock tracks pts excluding pauses" {
+    let c = clock_start(1000)
+    assert clock_pts_nanos(c, 1500) == 500
+
+    clock_pause(mut c, 2000)
+    assert clock_pts_nanos(c, 9000) == 1000
+
+    clock_resume(mut c, 5000)
+    assert clock_pts_nanos(c, 5500) == 1500
+    assert clock_pts_nanos(c, 3000) == 0
+}

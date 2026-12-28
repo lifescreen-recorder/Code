@@ -1,0 +1,92 @@
+namespace lifescreen_blood
+
+pub struct U64RingBuffer {
+    buf: Vec<u64>,
+    capacity: u64,
+    head: u64,
+    tail: u64,
+    dropped: u64,
+}
+
+pub fn new_ring_buffer(capacity: u64) -> U64RingBuffer {
+    let b = Vec.new()
+    let i: u64 = 0
+    while i < capacity {
+        b.push(0)
+        i = i + 1
+    }
+    U64RingBuffer {
+        buf: move b,
+        capacity: capacity,
+        head: 0,
+        tail: 0,
+        dropped: 0,
+    }
+}
+
+pub fn rb_available(rb: U64RingBuffer) -> u64 {
+    rb.tail - rb.head
+}
+
+pub fn rb_try_push(mut rb: U64RingBuffer, item: u64) -> bool {
+    if rb.capacity == 0 || (rb.tail - rb.head) >= rb.capacity {
+        rb.dropped = rb.dropped + 1
+        return false
+    }
+    let idx = rb.tail % rb.capacity
+    rb.buf[idx] = item
+    rb.tail = rb.tail + 1
+    true
+}
+
+pub fn rb_try_pop(mut rb: U64RingBuffer) -> Option<u64> {
+    if rb.head == rb.tail || rb.capacity == 0 {
+        return Option.None
+    }
+    let idx = rb.head % rb.capacity
+    let item = rb.buf[idx]
+    rb.head = rb.head + 1
+    Option.Some(item)
+}
+
+pub fn rb_reset(mut rb: U64RingBuffer) {
+    rb.head = 0
+    rb.tail = 0
+    rb.dropped = 0
+}
+
+pub fn rb_dropped_count(rb: U64RingBuffer) -> u64 {
+    rb.dropped
+}
+
+test "ring buffer basic push and pop" {
+    let rb = new_ring_buffer(4)
+    assert rb_available(rb) == 0
+
+    assert rb_try_push(mut rb, 10)
+    assert rb_try_push(mut rb, 20)
+    assert rb_try_push(mut rb, 30)
+    assert rb_available(rb) == 3
+
+    assert rb_try_pop(mut rb) == Option.Some(10)
+    assert rb_try_pop(mut rb) == Option.Some(20)
+    assert rb_try_pop(mut rb) == Option.Some(30)
+    assert rb_try_pop(mut rb) is Option.None
+    assert rb_available(rb) == 0
+}
+
+test "ring buffer drops when full and wraps cleanly" {
+    let rb = new_ring_buffer(4)
+    assert rb_try_push(mut rb, 1)
+    assert rb_try_push(mut rb, 2)
+    assert rb_try_push(mut rb, 3)
+    assert rb_try_push(mut rb, 4)
+
+    assert !rb_try_push(mut rb, 5)
+    assert !rb_try_push(mut rb, 6)
+    assert rb_dropped_count(rb) == 2
+
+    assert rb_try_pop(mut rb) == Option.Some(1)
+    assert rb_try_push(mut rb, 7)
+    assert rb_dropped_count(rb) == 2
+}

@@ -1,0 +1,305 @@
+namespace lifescreen_blood
+
+pub const CURRENT_CONFIG_VERSION: u32 = 1
+
+@derive(Copy, Eq)
+pub enum VideoCodec {
+    H264,
+    Hevc,
+    Av1,
+    Mjpeg,
+}
+
+@derive(Copy, Eq)
+pub enum EncoderBackendType {
+    Auto,
+    Nvenc,
+    Amf,
+    Qsv,
+    Software,
+    Wmf,
+    OpenH264,
+    IntelMsdk,
+}
+
+@derive(Copy, Eq)
+pub enum RateControlMode {
+    Cqp,
+    Crf,
+    Vbr,
+    Cbr,
+}
+
+@derive(Copy, Eq)
+pub enum PresetQuality {
+    UltraFast,
+    Performance,
+    Balanced,
+    Quality,
+    P1,
+    P2,
+    P3,
+    P4,
+    P5,
+    P6,
+    P7,
+}
+
+@derive(Copy, Eq)
+pub enum ColorRange {
+    Limited,
+    Full,
+}
+
+@derive(Copy, Eq)
+pub enum ContainerFormat {
+    Mkv,
+    Mp4,
+    Mov,
+    Webm,
+    Wmv,
+    Flv,
+    F4v,
+    Avchd,
+}
+
+@derive(Copy)
+pub struct VideoConfig {
+    fps: u32,
+    resolution_width: u32,
+    resolution_height: u32,
+    capture_cursor: bool,
+    color_range: ColorRange,
+    hdr_10bit: bool,
+    low_end_mode: bool,
+    low_end_auto_detect: bool,
+}
+
+@derive(Copy)
+pub struct EncoderConfig {
+    codec: VideoCodec,
+    preferred_backend: EncoderBackendType,
+    rate_control: RateControlMode,
+    quality_cqp: u32,
+    bitrate_kbps: u32,
+    preset: PresetQuality,
+    keyframe_interval_secs: u32,
+    container: ContainerFormat,
+    qsv_low_power: bool,
+    qsv_async_depth: u32,
+    wmf_scenario: u32,
+    wmf_rate_control: u32,
+    wmf_quality: u32,
+    wmf_hw_encoding: bool,
+    x264_tune: u32,
+    x264_profile: u32,
+    x264_threads: u32,
+    openh264_slices: u32,
+    mjpeg_qscale: u32,
+    mjpeg_huffman: u32,
+}
+
+@derive(Copy)
+pub struct AudioConfig {
+    system_audio_enabled: bool,
+    system_audio_volume: f64,
+    system_audio2_enabled: bool,
+    system_audio2_volume: f64,
+    mic_enabled: bool,
+    mic_volume: f64,
+    mic2_enabled: bool,
+    mic2_volume: f64,
+    audio_bitrate_kbps: u32,
+    separate_tracks: bool,
+    save_separate_audio_file: bool,
+    selected_audio_output: u32,
+    selected_audio_input: u32,
+    selected_audio_output2: u32,
+    selected_audio_input2: u32,
+    mic_noise_suppression: bool,
+    mic_ns_mode: u32,
+    mic_ns_strength: f64,
+    mic_compressor: bool,
+    mic_comp_amount: f64,
+    mic_gain_db: f64,
+    sys_audio_mode: u32,
+    sys_target_pid: u32,
+    sys_clarity_filter: bool,
+    sys_compressor: bool,
+    sys_comp_amount: f64,
+    sys_gain_db: f64,
+}
+
+pub struct OutputConfig {
+    output_dir: str,
+    filename_pattern: str,
+    remux_mkv_to_mp4: bool,
+}
+
+pub struct HotkeysConfig {
+    record_toggle: str,
+    pause_toggle: str,
+}
+
+pub struct CameraConfig {
+    enabled: bool,
+    source_type: u32,
+    device_index: u32,
+    web_url: str,
+    position: u32,
+    pos_x_pct: f64,
+    pos_y_pct: f64,
+    margin_px: u32,
+    size_pct: f64,
+    aspect_ratio: u32,
+    shape: u32,
+    corner_radius: f64,
+    border_thickness: f64,
+    border_color_rgba: u32,
+    opacity: f64,
+    mirror_horizontal: bool,
+    flip_vertical: bool,
+    chroma_key: bool,
+    chroma_color_rgb: u32,
+    chroma_similarity: f64,
+    chroma_smoothness: f64,
+    brightness: f64,
+    contrast: f64,
+    saturation: f64,
+    sharpness: f64,
+    denoise: f64,
+    color_filter: u32,
+    vignette: f64,
+    glow: bool,
+}
+
+pub struct UiConfig {
+    theme: str,
+    start_minimized: bool,
+    minimize_to_tray: bool,
+}
+
+pub struct Config {
+    version: u32,
+    language: str,
+    video: VideoConfig,
+    encoder: EncoderConfig,
+    audio: AudioConfig,
+    camera: CameraConfig,
+    output: OutputConfig,
+    hotkeys: HotkeysConfig,
+    ui: UiConfig,
+}
+
+pub fn default_config() -> Config {
+    Config {
+        version: CURRENT_CONFIG_VERSION,
+        language: "en",
+        video: VideoConfig {
+            fps: 60,
+            resolution_width: 0,
+            resolution_height: 0,
+            capture_cursor: true,
+            color_range: ColorRange.Limited,
+            hdr_10bit: false,
+            low_end_mode: false,
+            low_end_auto_detect: true,
+        },
+        encoder: EncoderConfig {
+            codec: VideoCodec.H264,
+            preferred_backend: EncoderBackendType.Auto,
+            rate_control: RateControlMode.Vbr,
+            quality_cqp: 20,
+            bitrate_kbps: 15000,
+            preset: PresetQuality.UltraFast,
+            keyframe_interval_secs: 2,
+            container: ContainerFormat.Mkv,
+            qsv_low_power: true,
+            qsv_async_depth: 4,
+            wmf_scenario: 1,
+            wmf_rate_control: 2,
+            wmf_quality: 70,
+            wmf_hw_encoding: true,
+            x264_tune: 0,
+            x264_profile: 0,
+            x264_threads: 0,
+            openh264_slices: 1,
+            mjpeg_qscale: 3,
+            mjpeg_huffman: 1,
+        },
+        audio: AudioConfig {
+            system_audio_enabled: true,
+            system_audio_volume: 1.0,
+            system_audio2_enabled: false,
+            system_audio2_volume: 1.0,
+            mic_enabled: true,
+            mic_volume: 1.0,
+            mic2_enabled: false,
+            mic2_volume: 1.0,
+            audio_bitrate_kbps: 192,
+            separate_tracks: false,
+            save_separate_audio_file: false,
+            selected_audio_output: 0,
+            selected_audio_input: 0,
+            selected_audio_output2: 0,
+            selected_audio_input2: 0,
+            mic_noise_suppression: false,
+            mic_ns_mode: 0,
+            mic_ns_strength: 0.65,
+            mic_compressor: false,
+            mic_comp_amount: 0.5,
+            mic_gain_db: 0.0,
+            sys_audio_mode: 0,
+            sys_target_pid: 0,
+            sys_clarity_filter: false,
+            sys_compressor: false,
+            sys_comp_amount: 0.5,
+            sys_gain_db: 0.0,
+        },
+        camera: CameraConfig {
+            enabled: false,
+            source_type: 0,
+            device_index: 0,
+            web_url: "",
+            position: 0,
+            pos_x_pct: 0.80,
+            pos_y_pct: 0.75,
+            margin_px: 24,
+            size_pct: 0.22,
+            aspect_ratio: 0,
+            shape: 1,
+            corner_radius: 16.0,
+            border_thickness: 3.0,
+            border_color_rgba: 245754367,
+            opacity: 1.0,
+            mirror_horizontal: false,
+            flip_vertical: false,
+            chroma_key: false,
+            chroma_color_rgb: 65280,
+            chroma_similarity: 0.40,
+            chroma_smoothness: 0.10,
+            brightness: 0.0,
+            contrast: 1.0,
+            saturation: 1.0,
+            sharpness: 0.25,
+            denoise: 0.25,
+            color_filter: 0,
+            vignette: 0.0,
+            glow: false,
+        },
+        output: OutputConfig {
+            output_dir: "",
+            filename_pattern: "{date}_{time}_{app}",
+            remux_mkv_to_mp4: false,
+        },
+        hotkeys: HotkeysConfig {
+            record_toggle: "F9",
+            pause_toggle: "F10",
+        },
+        ui: UiConfig {
+            theme: "dark",
+            start_minimized: false,
+            minimize_to_tray: true,
+        },
+    }
+}

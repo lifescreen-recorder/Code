@@ -1,0 +1,39 @@
+namespace lifescreen_blood
+
+extern service WinBridge {
+    fn qpc_now_nanos() -> u64 = "ls_qpc_now_nanos"
+    fn screen_width() -> u32 = "ls_screen_width"
+    fn screen_height() -> u32 = "ls_screen_height"
+    fn visible_window_count() -> u32 = "ls_visible_window_count"
+    fn write_file_bytes(path: [u8], data: [u8]) -> i32 = "ls_write_file_bytes"
+    fn capture_screen_bmp(path: [u8]) -> i32 = "ls_capture_screen_bmp"
+}
+
+test "win bridge reads real QPC clock and screen size" {
+    provide { lifescreen_blood.WinBridge } {
+        let t1 = WinBridge.qpc_now_nanos()
+        let t2 = WinBridge.qpc_now_nanos()
+        assert t1 > 0
+        assert t2 >= t1
+        let w = WinBridge.screen_width()
+        let h = WinBridge.screen_height()
+        assert w > 0
+        assert h > 0
+    }
+}
+
+test "win bridge counts visible windows" {
+    provide { lifescreen_blood.WinBridge } {
+        let count = WinBridge.visible_window_count()
+        assert count > 0
+    }
+}
+
+test "win bridge writes real wav header file" {
+    provide { lifescreen_blood.WinBridge } {
+        let path_bytes = std.bytes.of_str("blood_test_out.wav")
+        let hdr = build_wav_header(48000, 2, 0)
+        let ok = WinBridge.write_file_bytes(path_bytes.view_of(), hdr.view_of())
+        assert ok == 1
+    }
+}
