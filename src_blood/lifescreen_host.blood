@@ -1,0 +1,20 @@
+namespace lifescreen_blood
+
+extern service LifeScreenHost {
+    fn probe_encoders() -> u32 = "ls_host_probe_encoders"
+    fn monitor_count() -> u32 = "ls_host_monitor_count"
+    fn window_count() -> u32 = "ls_host_window_count"
+    fn run_app(headless_ms: u32) -> i32 = "ls_host_run_app"
+    fn run_headless(secs: u32) -> i32 = "ls_host_run_headless"
+}
+
+pub fn has_cap(mask: u32, bit: u32) -> bool {
+    (mask & (1u32 << bit)) != 0u32
+}
+
+test "encoder cap bit helper" {
+    let m: u32 = 5
+    assert has_cap(m, 0)
+    assert !has_cap(m, 1)
+    assert has_cap(m, 2)
+}

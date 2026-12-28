@@ -1,0 +1,74 @@
+namespace lifescreen_blood
+
+@derive(Copy)
+pub struct MuxerVideoStreamConfig {
+    width: u32,
+    height: u32,
+    fps: u32,
+    codec: VideoCodec,
+}
+
+@derive(Copy)
+pub struct MuxerAudioStreamConfig {
+    sample_rate: u32,
+    channels: u32,
+    bitrate_kbps: u32,
+    individual_track_count: u32,
+}
+
+pub fn make_muxer_audio_config(audio_bitrate_kbps: u32, individual_track_count: u32) -> MuxerAudioStreamConfig {
+    let br = if audio_bitrate_kbps >= 64 && audio_bitrate_kbps <= 512 {
+        audio_bitrate_kbps
+    } else {
+        192
+    }
+    let tracks = if individual_track_count > 4 {
+        4
+    } else {
+        individual_track_count
+    }
+    MuxerAudioStreamConfig {
+        sample_rate: 48000,
+        channels: 2,
+        bitrate_kbps: br,
+        individual_track_count: tracks,
+    }
+}
+
+pub fn make_stream_audio_bitrate(audio_bitrate_kbps: u32) -> u32 {
+    if audio_bitrate_kbps >= 64 && audio_bitrate_kbps <= 320 {
+        audio_bitrate_kbps
+    } else {
+        160
+    }
+}
+
+pub fn container_extension(c: ContainerFormat) -> str {
+    match c {
+        ContainerFormat.Mkv => "mkv",
+        ContainerFormat.Mp4 => "mp4",
+        ContainerFormat.Mov => "mov",
+        ContainerFormat.Webm => "webm",
+        ContainerFormat.Wmv => "wmv",
+        ContainerFormat.Flv => "flv",
+        ContainerFormat.F4v => "f4v",
+        ContainerFormat.Avchd => "m2ts",
+    }
+}
+
+test "muxer audio config clamps bitrate and track count" {
+    let ok = make_muxer_audio_config(256, 2)
+    assert ok.bitrate_kbps == 256
+    assert ok.individual_track_count == 2
+
+    let clamped = make_muxer_audio_config(10, 9)
+    assert clamped.bitrate_kbps == 192
+    assert clamped.individual_track_count == 4
+    assert make_stream_audio_bitrate(999) == 160
+}
+
+test "container extension maps formats" {
+    assert container_extension(ContainerFormat.Mkv) == "mkv"
+    assert container_extension(ContainerFormat.Mp4) == "mp4"
+    assert container_extension(ContainerFormat.Avchd) == "m2ts"
+}

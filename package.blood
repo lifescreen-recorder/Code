@@ -1,0 +1,74 @@
+Package {
+    name: "lifescreen_blood_full"
+    version: "0.1.5"
+    entry: "lifescreen_blood.main"
+    ffi: Ffi {
+        symbols: [
+            "ls_host_probe_encoders",
+            "ls_host_run_app",
+            "ls_host_run_headless",
+            "ls_host_monitor_count",
+            "ls_host_window_count",
+        ]
+        windows: Link {
+            c_sources: [
+                "src/encoders/ffmpeg_bridge.c",
+                "src/platform/windows/wgc_bridge.c",
+                "src/platform/windows/process_audio.c",
+                "vendor/dcimgui/imgui.cpp",
+                "vendor/dcimgui/imgui_demo.cpp",
+                "vendor/dcimgui/imgui_draw.cpp",
+                "vendor/dcimgui/imgui_tables.cpp",
+                "vendor/dcimgui/imgui_widgets.cpp",
+                "vendor/dcimgui/backends/imgui_impl_win32.cpp",
+                "vendor/dcimgui/backends/imgui_impl_dx11.cpp",
+                "vendor/dcimgui/dcimgui.cpp",
+                "src/ui/imgui_bridge.cpp",
+                "src/platform/windows/camera_engine.cpp",
+                "src/platform/windows/screenshot_engine.cpp",
+                "src_blood/native/ls_host.cpp",
+            ]
+            include_dirs: [
+                "src/encoders",
+                "src/platform/windows",
+                "src/ui",
+                "vendor/ffmpeg/include",
+                "vendor/dcimgui",
+                "vendor/dcimgui/backends",
+            ]
+            lib_dirs: ["vendor/ffmpeg/lib"]
+            c_flags: ["-O2"]
+            libs: [
+                "avcodec",
+                "avformat",
+                "avutil",
+                "swresample",
+                "swscale",
+                "d3d11",
+                "dxgi",
+                "d3dcompiler",
+                "dxguid",
+                "imm32",
+                "dwmapi",
+                "gdi32",
+                "user32",
+                "shell32",
+                "ole32",
+                "oleaut32",
+                "uuid",
+                "kernel32",
+                "winmm",
+                "mf",
+                "mfplat",
+                "mfreadwrite",
+                "mfuuid",
+                "winhttp",
+                "windowscodecs",
+                "comdlg32",
+                "shlwapi",
+                "advapi32",
+                "bcrypt",
+            ]
+        }
+    }
+}

@@ -1,0 +1,88 @@
+namespace lifescreen_blood
+
+@derive(Copy, Eq)
+pub enum Language {
+    En,
+    Uk,
+    Zh,
+    De,
+    Fr,
+    Pl,
+}
+
+pub fn lang_code(lang: Language) -> str {
+    match lang {
+        Language.En => "en",
+        Language.Uk => "uk",
+        Language.Zh => "zh",
+        Language.De => "de",
+        Language.Fr => "fr",
+        Language.Pl => "pl",
+    }
+}
+
+pub fn lang_display_name(lang: Language) -> str {
+    match lang {
+        Language.En => "English",
+        Language.Uk => "Українська",
+        Language.Zh => "中文 (简体)",
+        Language.De => "Deutsch",
+        Language.Fr => "Français",
+        Language.Pl => "Polski",
+    }
+}
+
+pub fn lang_from_code(code: str) -> Language {
+    if code.starts_with("uk") {
+        Language.Uk
+    } else if code.starts_with("zh") {
+        Language.Zh
+    } else if code.starts_with("de") {
+        Language.De
+    } else if code.starts_with("fr") {
+        Language.Fr
+    } else if code.starts_with("pl") {
+        Language.Pl
+    } else {
+        Language.En
+    }
+}
+
+@derive(Copy, Eq)
+pub enum PluralCategory {
+    One,
+    Few,
+    Many,
+}
+
+pub fn plural_category_uk(n: u64) -> PluralCategory {
+    let mod100 = n % 100
+    let mod10 = n % 10
+    if mod10 == 1 && mod100 != 11 {
+        PluralCategory.One
+    } else if mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14) {
+        PluralCategory.Few
+    } else {
+        PluralCategory.Many
+    }
+}
+
+test "language mapping and display names" {
+    assert lang_from_code("uk-UA") == Language.Uk
+    assert lang_from_code("zh-CN") == Language.Zh
+    assert lang_from_code("de") == Language.De
+    assert lang_from_code("fr_FR") == Language.Fr
+    assert lang_from_code("pl") == Language.Pl
+    assert lang_from_code("unknown") == Language.En
+    assert lang_code(Language.Uk) == "uk"
+    assert lang_display_name(Language.En) == "English"
+}
+
+test "ukrainian plural categories" {
+    assert plural_category_uk(1) == PluralCategory.One
+    assert plural_category_uk(2) == PluralCategory.Few
+    assert plural_category_uk(5) == PluralCategory.Many
+    assert plural_category_uk(11) == PluralCategory.Many
+    assert plural_category_uk(21) == PluralCategory.One
+    assert plural_category_uk(24) == PluralCategory.Few
+}

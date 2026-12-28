@@ -1,0 +1,89 @@
+namespace lifescreen_blood
+
+@derive(Copy, Eq)
+pub enum CommandType {
+    Start,
+    Stop,
+    Pause,
+    Resume,
+    Cancel,
+}
+
+pub struct StartParams {
+    target: CaptureTarget,
+    output_path: str,
+}
+
+pub enum Command {
+    Start { params: StartParams },
+    Stop,
+    Pause,
+    Resume,
+    Cancel,
+}
+
+pub struct CommandQueue {
+    items: Vec<Command>,
+    capacity: u64,
+    dropped: u64,
+}
+
+pub fn new_command_queue(capacity: u64) -> CommandQueue {
+    CommandQueue {
+        items: Vec.new(),
+        capacity: capacity,
+        dropped: 0,
+    }
+}
+
+pub fn queue_push(mut q: CommandQueue, move cmd: Command) -> bool {
+    if q.items.len() >= q.capacity {
+        q.dropped = q.dropped + 1
+        return false
+    }
+    q.items.push(move cmd)
+    true
+}
+
+pub fn queue_try_pop(mut q: CommandQueue) -> Option<Command> {
+    if q.items.len() == 0 {
+        return Option.None
+    }
+    try {
+        Option.Some(q.items.remove(0)?)
+    } catch {
+        std.NotFound { .. } => Option.None,
+    }
+}
+
+pub fn queue_len(q: CommandQueue) -> u64 {
+    q.items.len()
+}
+
+pub fn queue_dropped(q: CommandQueue) -> u64 {
+    q.dropped
+}
+
+test "command queue push pop and drop" {
+    let q = new_command_queue(2)
+    assert queue_push(mut q, Command.Start {
+        params: StartParams {
+            target: default_capture_target(),
+            output_path: "out.mkv",
+        },
+    })
+    assert queue_push(mut q, Command.Pause)
+    assert !queue_push(mut q, Command.Stop)
+    assert queue_dropped(q) == 1
+    assert queue_len(q) == 2
+
+    match queue_try_pop(mut q) {
+        Option.Some(Command.Start { params }) => assert params.output_path == "out.mkv",
+        _ => assert false,
+    }
+    match queue_try_pop(mut q) {
+        Option.Some(Command.Pause) => assert true,
+        _ => assert false,
+    }
+    assert queue_try_pop(mut q) is Option.None
+}

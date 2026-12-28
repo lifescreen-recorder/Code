@@ -1,0 +1,126 @@
+namespace lifescreen_blood
+
+@derive(Copy)
+pub struct SessionState {
+    state: RecorderState,
+    frames_recorded: u64,
+    frames_dropped: u64,
+    elapsed_nanos: u64,
+    last_error_code: u32,
+}
+
+pub fn new_session() -> SessionState {
+    SessionState {
+        state: RecorderState.Idle,
+        frames_recorded: 0,
+        frames_dropped: 0,
+        elapsed_nanos: 0,
+        last_error_code: 0,
+    }
+}
+
+pub fn session_apply_command(mut s: SessionState, cmd: CommandType) -> bool {
+    match cmd {
+        CommandType.Start => {
+            if s.state == RecorderState.Idle || s.state == RecorderState.Error {
+                s.state = RecorderState.Recording
+                s.frames_recorded = 0
+                s.frames_dropped = 0
+                s.elapsed_nanos = 0
+                s.last_error_code = 0
+                true
+            } else {
+                false
+            }
+        },
+        CommandType.Pause => {
+            if s.state == RecorderState.Recording {
+                s.state = RecorderState.Paused
+                true
+            } else {
+                false
+            }
+        },
+        CommandType.Resume => {
+            if s.state == RecorderState.Paused {
+                s.state = RecorderState.Recording
+                true
+            } else {
+                false
+            }
+        },
+        CommandType.Stop => {
+            if s.state == RecorderState.Recording || s.state == RecorderState.Paused {
+                s.state = RecorderState.Idle
+                true
+            } else {
+                false
+            }
+        },
+        CommandType.Cancel => {
+            s.state = RecorderState.Idle
+            s.frames_recorded = 0
+            s.frames_dropped = 0
+            s.elapsed_nanos = 0
+            true
+        },
+    }
+}
+
+pub fn session_record_frame(mut s: SessionState, dropped: bool, pts_nanos: u64) -> bool {
+    if s.state != RecorderState.Recording {
+        return false
+    }
+    if dropped {
+        s.frames_dropped = s.frames_dropped + 1
+    } else {
+        s.frames_recorded = s.frames_recorded + 1
+    }
+    if pts_nanos > s.elapsed_nanos {
+        s.elapsed_nanos = pts_nanos
+    }
+    true
+}
+
+pub fn session_fail(mut s: SessionState, code: u32) {
+    s.state = RecorderState.Error
+    s.last_error_code = code
+}
+
+test "session state machine transitions cleanly" {
+    let s = new_session()
+    assert s.state == RecorderState.Idle
+    assert !session_apply_command(mut s, CommandType.Pause)
+
+    assert session_apply_command(mut s, CommandType.Start)
+    assert s.state == RecorderState.Recording
+    assert session_record_frame(mut s, false, 16666666)
+    assert session_record_frame(mut s, true, 33333333)
+    assert s.frames_recorded == 1
+    assert s.frames_dropped == 1
+
+    assert session_apply_command(mut s, CommandType.Pause)
+    assert !session_record_frame(mut s, false, 50000000)
+
+    assert session_apply_command(mut s, CommandType.Resume)
+    assert s.state == RecorderState.Recording
+
+    assert session_apply_command(mut s, CommandType.Stop)
+    assert s.state == RecorderState.Idle
+}
+
+test "session error recovery and cancel" {
+    let s = new_session()
+    assert session_apply_command(mut s, CommandType.Start)
+    session_fail(mut s, 42)
+    assert s.state == RecorderState.Error
+    assert s.last_error_code == 42
+
+    assert session_apply_command(mut s, CommandType.Start)
+    assert s.state == RecorderState.Recording
+    assert s.last_error_code == 0
+
+    assert session_apply_command(mut s, CommandType.Cancel)
+    assert s.state == RecorderState.Idle
+    assert s.frames_recorded == 0
+}

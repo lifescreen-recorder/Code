@@ -1,0 +1,41 @@
+namespace lifescreen_blood
+
+pub fn main() needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+    provide { lifescreen_blood.LifeScreenHost } {
+        let cfg = default_config()
+        validate_and_sanitize(mut cfg)
+        let caps = LifeScreenHost.probe_encoders()
+        let args = std.os.args()
+        let cli_only = false
+        let ui_test = false
+        let headless = false
+        let i: u64 = 0
+        while i < args.len() {
+            if args[i] == "--cli" {
+                cli_only = true
+            } else if args[i] == "--ui-test" {
+                ui_test = true
+            } else if args[i] == "--headless" {
+                headless = true
+            }
+            i = i + 1
+        }
+        if cli_only {
+            let mons = LifeScreenHost.monitor_count()
+            let wins = LifeScreenHost.window_count()
+            let nv = has_cap(caps, 0)
+            let qsv = has_cap(caps, 6)
+            let amf = has_cap(caps, 3)
+            let x264 = has_cap(caps, 9)
+            let hdr = build_wav_header(48000, 2, 0)
+            let lang = lang_from_code(cfg.language)
+            std.sys.Stdio.write_out("LifeScreen Blood Full v0.1.5 OK: monitors=${mons}, windows=${wins}, nvenc=${nv}, qsv=${qsv}, amf=${amf}, x264=${x264}, caps=${caps}, wav_hdr=${hdr.len()}B, lang=${lang_code(lang)}\n")?
+        } else if headless {
+            let _ = LifeScreenHost.run_headless(3)
+        } else if ui_test {
+            let _ = LifeScreenHost.run_app(2500)
+        } else {
+            let _ = LifeScreenHost.run_app(0)
+        }
+    }
+}
