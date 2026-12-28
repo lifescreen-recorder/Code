@@ -347,12 +347,22 @@ struct WasapiCap {
         uint32_t written = 0;
         float peak = 0.0f;
         UINT32 pkt_len = 0;
-        while (SUCCEEDED(cap->GetNextPacketSize(&pkt_len)) && pkt_len > 0) {
+        HRESULT phr = cap->GetNextPacketSize(&pkt_len);
+        if (phr == AUDCLNT_E_DEVICE_INVALIDATED || phr == AUDCLNT_E_SERVICE_NOT_RUNNING) {
+            destroy();
+            return 0;
+        }
+        while (SUCCEEDED(phr) && pkt_len > 0) {
             if (written + 2 >= max_floats) break;
             BYTE* data = nullptr;
             UINT32 frames = 0;
             DWORD flags = 0;
-            if (FAILED(cap->GetBuffer(&data, &frames, &flags, nullptr, nullptr))) break;
+            HRESULT ghr = cap->GetBuffer(&data, &frames, &flags, nullptr, nullptr);
+            if (ghr == AUDCLNT_E_DEVICE_INVALIDATED || ghr == AUDCLNT_E_SERVICE_NOT_RUNNING) {
+                destroy();
+                break;
+            }
+            if (FAILED(ghr)) break;
             uint32_t avail_frames = (max_floats - written) / 2;
             uint32_t take = std::min<uint32_t>(frames, avail_frames);
             for (UINT32 i = 0; i < take; i++) {
@@ -376,6 +386,7 @@ struct WasapiCap {
                 out[written++] = clamp_v(r, -1.0f, 1.0f);
             }
             cap->ReleaseBuffer(frames);
+            phr = cap->GetNextPacketSize(&pkt_len);
         }
         if (out_peak) *out_peak = std::min(peak, 1.0f);
         return written;
@@ -406,6 +417,8 @@ struct BloodPipeline {
     std::thread cap_thread;
     std::thread aud_thread;
     std::mutex mux_mutex;
+    std::atomic<bool> qneo_audio_done{true};
+    std::atomic<bool> qneo_transcoding{false};
     bool qneo_mode = false;
     std::string qneo_file_path;
     std::string qneo_mp4_path;
@@ -461,6 +474,8 @@ struct BloodPipeline {
 
             timeBeginPeriod(1);
             start_ns = qpc_now_ns();
+            qneo_audio_done.store(false, std::memory_order_release);
+            qneo_transcoding.store(false, std::memory_order_release);
             running.store(true, std::memory_order_release);
 
             aud_thread = std::thread([this, qneo_wav_path, rec_sys, rec_mic, sys_vol, mic_vol]() {
@@ -471,16 +486,40 @@ struct BloodPipeline {
                 if (rec_mic) mic_cap.init(eCapture, false, L"");
                 uint32_t sr = sys_cap.ok ? sys_cap.sample_rate : (mic_cap.ok ? mic_cap.sample_rate : 48000);
                 FILE* wf = fopen(qneo_wav_path.c_str(), "wb");
-                if (!wf) { sys_cap.destroy(); mic_cap.destroy(); CoUninitialize(); return; }
+                if (!wf) {
+                    sys_cap.destroy();
+                    mic_cap.destroy();
+                    qneo_audio_done.store(true, std::memory_order_release);
+                    CoUninitialize();
+                    return;
+                }
                 write_wav_header_48k(wf, sr, 0);
                 uint32_t data_bytes = 0;
                 uint64_t total_frames_out = 0;
                 uint64_t aud_start_ns = qpc_now_ns();
+                uint64_t next_reconnect_ns = aud_start_ns + 1000000000ULL;
+                uint64_t paused_total_ns = 0;
+                uint64_t pause_at_ns = 0;
                 std::vector<float> sbuf(4096, 0.0f), mbuf(4096, 0.0f);
                 std::vector<int16_t> pcm(4096, 0);
                 std::vector<int16_t> zeros(1920, 0);
                 while (running.load(std::memory_order_acquire)) {
-                    if (paused.load(std::memory_order_relaxed)) { Sleep(5); continue; }
+                    if (paused.load(std::memory_order_relaxed)) {
+                        if (pause_at_ns == 0) pause_at_ns = qpc_now_ns();
+                        Sleep(5);
+                        continue;
+                    }
+                    if (pause_at_ns != 0) {
+                        uint64_t rn = qpc_now_ns();
+                        if (rn > pause_at_ns) paused_total_ns += (rn - pause_at_ns);
+                        pause_at_ns = 0;
+                    }
+                    uint64_t now_ns = qpc_now_ns();
+                    if (now_ns >= next_reconnect_ns) {
+                        next_reconnect_ns = now_ns + 1000000000ULL;
+                        if (rec_sys && !sys_cap.ok) sys_cap.init(eRender, true, L"");
+                        if (rec_mic && !mic_cap.ok) mic_cap.init(eCapture, false, L"");
+                    }
                     float sp = 0.0f, mp = 0.0f;
                     uint32_t sn = sys_cap.ok ? sys_cap.read_stereo_f32(sbuf.data(), (uint32_t)sbuf.size(), &sp, sys_vol) : 0;
                     uint32_t mn = mic_cap.ok ? mic_cap.read_stereo_f32(mbuf.data(), (uint32_t)mbuf.size(), &mp, mic_vol) : 0;
@@ -493,25 +532,31 @@ struct BloodPipeline {
                             v = clamp_v(v, -1.0f, 1.0f);
                             pcm[i] = (int16_t)(v * 32767.0f);
                         }
-                        fwrite(pcm.data(), sizeof(int16_t), n, wf);
-                        data_bytes += n * 2;
-                        total_frames_out += n / 2;
+                        if (fwrite(pcm.data(), sizeof(int16_t), n, wf) == n) {
+                            data_bytes += n * 2;
+                            total_frames_out += n / 2;
+                        }
                     } else {
-                        uint64_t elapsed_ns = qpc_now_ns() - aud_start_ns;
+                        uint64_t cur_ns = qpc_now_ns();
+                        uint64_t base_ns = aud_start_ns + paused_total_ns;
+                        uint64_t elapsed_ns = (cur_ns > base_ns) ? (cur_ns - base_ns) : 0;
                         uint64_t expected_frames = (elapsed_ns * sr) / 1000000000ULL;
                         if (expected_frames > total_frames_out + 960) {
                             uint64_t gap = std::min<uint64_t>(expected_frames - total_frames_out, 960);
-                            fwrite(zeros.data(), sizeof(int16_t), (size_t)(gap * 2), wf);
-                            data_bytes += (uint32_t)(gap * 4);
-                            total_frames_out += gap;
+                            if (fwrite(zeros.data(), sizeof(int16_t), (size_t)(gap * 2), wf) == (size_t)(gap * 2)) {
+                                data_bytes += (uint32_t)(gap * 4);
+                                total_frames_out += gap;
+                            }
                         }
                         Sleep(4);
                     }
                 }
                 write_wav_header_48k(wf, sr, data_bytes);
+                fflush(wf);
                 fclose(wf);
                 sys_cap.destroy();
                 mic_cap.destroy();
+                qneo_audio_done.store(true, std::memory_order_release);
                 CoUninitialize();
             });
 
@@ -568,14 +613,28 @@ struct BloodPipeline {
                 uint32_t fidx = 0;
                 bool has_prev_bgra = false;
                 uint64_t cap_start_ns = qpc_now_ns();
+                uint64_t cap_paused_ns = 0;
+                uint64_t cap_pause_at = 0;
                 while (running.load(std::memory_order_acquire)) {
                     uint64_t now = qpc_now_ns();
                     if (now < next_ns) {
                         uint64_t ms = (next_ns - now) / 1000000ULL;
                         if (ms > 1) Sleep((DWORD)(ms - 1));
                     }
-                    duration_ns.store(qpc_now_ns() - start_ns, std::memory_order_relaxed);
-                    if (paused.load(std::memory_order_relaxed)) { Sleep(10); continue; }
+                    if (paused.load(std::memory_order_relaxed)) {
+                        if (cap_pause_at == 0) cap_pause_at = qpc_now_ns();
+                        Sleep(10);
+                        continue;
+                    }
+                    if (cap_pause_at != 0) {
+                        uint64_t rn = qpc_now_ns();
+                        if (rn > cap_pause_at) cap_paused_ns += (rn - cap_pause_at);
+                        cap_pause_at = 0;
+                        next_ns = rn + interval_ns;
+                    }
+                    uint64_t cur_t = qpc_now_ns();
+                    uint64_t dur_base = start_ns + cap_paused_ns;
+                    duration_ns.store((cur_t > dur_base) ? (cur_t - dur_base) : 0, std::memory_order_relaxed);
 
                     bool new_frame = false;
                     if (use_dxgi && staging) {
@@ -645,17 +704,28 @@ struct BloodPipeline {
                     next_ns += interval_ns;
                     if (qpc_now_ns() > next_ns + interval_ns * 2) next_ns = qpc_now_ns() + interval_ns;
                 }
-                double elapsed_s = (double)(qpc_now_ns() - cap_start_ns) / 1e9;
+                uint64_t end_t = qpc_now_ns();
+                uint64_t active_base = cap_start_ns + cap_paused_ns;
+                double elapsed_s = (end_t > active_base) ? ((double)(end_t - active_base) / 1e9) : 0.0;
                 uint32_t fps_milli = (elapsed_s > 0.05) ? (uint32_t)(((double)fidx / elapsed_s) * 1000.0) : (target_fps * 1000u);
                 if (fps_milli < 1000u) fps_milli = 1000u;
                 fseek(qf, 16, SEEK_SET);
                 fwrite(&fps_milli, 1, 4, qf);
                 fwrite(&fidx, 1, 4, qf);
+                fflush(qf);
                 fclose(qf);
                 if (staging) staging->Release();
                 qdxgi.destroy();
-                Sleep(60);
-                qneo_transcode_file_to_mp4_ex(qneo_file_path.c_str(), qneo_wav_path.c_str(), qneo_mp4_path.c_str());
+                uint32_t waited = 0;
+                while (!qneo_audio_done.load(std::memory_order_acquire) && waited < 300) {
+                    Sleep(10);
+                    waited++;
+                }
+                qneo_transcoding.store(true, std::memory_order_release);
+                if (fidx >= 2) {
+                    qneo_transcode_file_to_mp4_ex(qneo_file_path.c_str(), qneo_wav_path.c_str(), qneo_mp4_path.c_str());
+                }
+                qneo_transcoding.store(false, std::memory_order_release);
             });
             return true;
         }
@@ -960,7 +1030,25 @@ extern "C" int32_t ls_host_run_headless(uint32_t secs) {
     return ok ? 1 : 0;
 }
 
+static LONG WINAPI ls_crash_filter(EXCEPTION_POINTERS* info) {
+    HANDLE hf = CreateFileA("lifescreen_blood_crash.log", GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (hf != INVALID_HANDLE_VALUE) {
+        char buf[256];
+        DWORD code = (info && info->ExceptionRecord) ? info->ExceptionRecord->ExceptionCode : 0;
+        uintptr_t addr = (info && info->ExceptionRecord) ? (uintptr_t)info->ExceptionRecord->ExceptionAddress : 0;
+        int n = snprintf(buf, sizeof(buf), "LifeScreen Blood crash\r\nExceptionCode: 0x%08lX\r\nAddress: 0x%llX\r\nUptimeMs: %llu\r\n",
+            (unsigned long)code, (unsigned long long)addr, (unsigned long long)GetTickCount64());
+        if (n > 0) {
+            DWORD written = 0;
+            WriteFile(hf, buf, (DWORD)n, &written, nullptr);
+        }
+        CloseHandle(hf);
+    }
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
 extern "C" int32_t ls_host_run_app(uint32_t headless_ms) {
+    SetUnhandledExceptionFilter(ls_crash_filter);
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     SetProcessDpiAwarenessContext((DPI_AWARENESS_CONTEXT)-4);
 
@@ -1097,8 +1185,11 @@ extern "C" int32_t ls_host_run_app(uint32_t headless_ms) {
             st.action_start_requested = false;
             if (!pipe.running.load()) {
                 preview.destroy();
-                static const char* exts[] = { "mkv", "mp4", "mov", "webm", "wmv", "flv", "f4v", "m2ts" };
-                const char* ext = exts[clamp_v(st.container_format, 0, 7)];
+                if (st.output_dir[0] != '\0') {
+                    SHCreateDirectoryExA(nullptr, st.output_dir, nullptr);
+                }
+                static const char* exts[] = { "mkv", "mp4", "mov", "webm", "wmv", "flv", "f4v", "m2ts", "mp4" };
+                const char* ext = exts[clamp_v(st.container_format, 0, 8)];
                 char out_file[512];
                 snprintf(out_file, sizeof(out_file), "%s\\LifeScreen_Blood_%llu.%s",
                     st.output_dir[0] ? st.output_dir : ".", (unsigned long long)now_ms, ext);

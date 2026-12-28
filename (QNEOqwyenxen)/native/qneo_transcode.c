@@ -41,7 +41,7 @@ int32_t qneo_transcode_file_to_mp4_ex(const char *qpath, const char *wav_path, c
     uint32_t rh = *(uint32_t *)(rhdr + 12);
     uint32_t rfps = *(uint32_t *)(rhdr + 16);
     uint32_t rcnt = *(uint32_t *)(rhdr + 20);
-    if (rw == 0 || rh == 0) {
+    if (rw == 0 || rh == 0 || rcnt == 0 || (rw & 1u) || (rh & 1u)) {
         fclose(in);
         return 0;
     }
