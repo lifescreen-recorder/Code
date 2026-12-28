@@ -34,6 +34,23 @@ extern "C" {
     uint64_t qneo_fast_tile_delta_encode(const uint8_t* prev, const uint8_t* curr, uint32_t w, uint32_t h, uint32_t tile, uint8_t* out, size_t out_cap, uint32_t* out_dirty);
     int32_t qneo_fast_capture_bgra(uint8_t* out_bgra, uint32_t w, uint32_t h);
     int32_t qneo_transcode_file_to_mp4(const char* qpath, const char* mpath);
+    int32_t qneo_transcode_file_to_mp4_ex(const char* qpath, const char* wav_path, const char* mpath);
+}
+
+static void write_wav_header_48k(FILE* wf, uint32_t sample_rate, uint32_t data_bytes) {
+    uint8_t h[44];
+    uint32_t riff = data_bytes + 36;
+    uint32_t br = sample_rate * 4;
+    uint16_t ba = 4;
+    memcpy(h + 0, "RIFF", 4); memcpy(h + 4, &riff, 4);
+    memcpy(h + 8, "WAVE", 4); memcpy(h + 12, "fmt ", 4);
+    uint32_t s1 = 16; uint16_t pcm = 1, ch = 2, bps = 16;
+    memcpy(h + 16, &s1, 4); memcpy(h + 20, &pcm, 2); memcpy(h + 22, &ch, 2);
+    memcpy(h + 24, &sample_rate, 4); memcpy(h + 28, &br, 4);
+    memcpy(h + 32, &ba, 2); memcpy(h + 34, &bps, 2);
+    memcpy(h + 36, "data", 4); memcpy(h + 40, &data_bytes, 4);
+    fseek(wf, 0, SEEK_SET);
+    fwrite(h, 1, 44, wf);
 }
 
 struct MonitorEntry {
@@ -433,13 +450,60 @@ struct BloodPipeline {
             qneo_mode = true;
             qneo_file_path = out_path + ".qneo";
             qneo_mp4_path = out_path + ".mp4";
+            std::string qneo_wav_path = out_path + ".qneo.wav";
             uint32_t w = (qneo_fast_screen_w() + 1u) & ~1u;
             uint32_t h = (qneo_fast_screen_h() + 1u) & ~1u;
             uint32_t target_fps = (uint32_t)clamp_v(st.target_fps, 10, 60);
+            bool rec_sys = st.record_system_audio;
+            bool rec_mic = st.record_microphone;
+            float sys_vol = st.system_volume;
+            float mic_vol = st.mic_volume;
+
             timeBeginPeriod(1);
             start_ns = qpc_now_ns();
             running.store(true, std::memory_order_release);
-            cap_thread = std::thread([this, w, h, target_fps]() {
+
+            aud_thread = std::thread([this, qneo_wav_path, rec_sys, rec_mic, sys_vol, mic_vol]() {
+                CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+                SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
+                WasapiCap sys_cap, mic_cap;
+                if (rec_sys) sys_cap.init(eRender, true, L"");
+                if (rec_mic) mic_cap.init(eCapture, false, L"");
+                uint32_t sr = sys_cap.ok ? sys_cap.sample_rate : (mic_cap.ok ? mic_cap.sample_rate : 48000);
+                FILE* wf = fopen(qneo_wav_path.c_str(), "wb");
+                if (!wf) { sys_cap.destroy(); mic_cap.destroy(); CoUninitialize(); return; }
+                write_wav_header_48k(wf, sr, 0);
+                uint32_t data_bytes = 0;
+                std::vector<float> sbuf(4096, 0.0f), mbuf(4096, 0.0f);
+                std::vector<int16_t> pcm(4096, 0);
+                while (running.load(std::memory_order_acquire)) {
+                    if (paused.load(std::memory_order_relaxed)) { Sleep(5); continue; }
+                    float sp = 0.0f, mp = 0.0f;
+                    uint32_t sn = sys_cap.ok ? sys_cap.read_stereo_f32(sbuf.data(), (uint32_t)sbuf.size(), &sp, sys_vol) : 0;
+                    uint32_t mn = mic_cap.ok ? mic_cap.read_stereo_f32(mbuf.data(), (uint32_t)mbuf.size(), &mp, mic_vol) : 0;
+                    sys_peak.store(sp, std::memory_order_relaxed);
+                    mic_peak.store(mp, std::memory_order_relaxed);
+                    uint32_t n = std::max(sn, mn);
+                    if (n >= 2) {
+                        for (uint32_t i = 0; i < n; i++) {
+                            float v = ((i < sn) ? sbuf[i] : 0.0f) + ((i < mn) ? mbuf[i] : 0.0f);
+                            v = clamp_v(v, -1.0f, 1.0f);
+                            pcm[i] = (int16_t)(v * 32767.0f);
+                        }
+                        fwrite(pcm.data(), sizeof(int16_t), n, wf);
+                        data_bytes += n * 2;
+                    } else {
+                        Sleep(4);
+                    }
+                }
+                write_wav_header_48k(wf, sr, data_bytes);
+                fclose(wf);
+                sys_cap.destroy();
+                mic_cap.destroy();
+                CoUninitialize();
+            });
+
+            cap_thread = std::thread([this, w, h, target_fps, qneo_wav_path]() {
                 size_t bgra_sz = (size_t)w * h * 4;
                 size_t y_sz = (size_t)w * h;
                 size_t uv_sz = y_sz / 4;
@@ -455,13 +519,14 @@ struct BloodPipeline {
                 *(uint32_t*)(fhdr + 4) = 3;
                 *(uint32_t*)(fhdr + 8) = w;
                 *(uint32_t*)(fhdr + 12) = h;
-                *(uint32_t*)(fhdr + 16) = target_fps;
+                *(uint32_t*)(fhdr + 16) = target_fps * 1000u;
                 *(uint32_t*)(fhdr + 20) = 0;
                 fwrite(fhdr, 1, 24, qf);
                 file_bytes.store(24, std::memory_order_relaxed);
                 uint64_t interval_ns = 1000000000ULL / target_fps;
                 uint64_t next_ns = start_ns + interval_ns;
                 uint32_t fidx = 0;
+                uint64_t cap_start_ns = qpc_now_ns();
                 while (running.load(std::memory_order_acquire)) {
                     uint64_t now = qpc_now_ns();
                     if (now < next_ns) {
@@ -510,10 +575,15 @@ struct BloodPipeline {
                     next_ns += interval_ns;
                     if (qpc_now_ns() > next_ns + interval_ns * 2) next_ns = qpc_now_ns() + interval_ns;
                 }
-                fseek(qf, 20, SEEK_SET);
+                double elapsed_s = (double)(qpc_now_ns() - cap_start_ns) / 1e9;
+                uint32_t fps_milli = (elapsed_s > 0.05) ? (uint32_t)(((double)fidx / elapsed_s) * 1000.0) : (target_fps * 1000u);
+                if (fps_milli < 1000u) fps_milli = 1000u;
+                fseek(qf, 16, SEEK_SET);
+                fwrite(&fps_milli, 1, 4, qf);
                 fwrite(&fidx, 1, 4, qf);
                 fclose(qf);
-                qneo_transcode_file_to_mp4(qneo_file_path.c_str(), qneo_mp4_path.c_str());
+                Sleep(60);
+                qneo_transcode_file_to_mp4_ex(qneo_file_path.c_str(), qneo_wav_path.c_str(), qneo_mp4_path.c_str());
             });
             return true;
         }

@@ -26,7 +26,7 @@ static int find_ffmpeg(char *out, size_t cap) {
     return (n > 0 && n < cap) ? 1 : 0;
 }
 
-int32_t qneo_transcode_file_to_mp4(const char *qpath, const char *mpath) {
+int32_t qneo_transcode_file_to_mp4_ex(const char *qpath, const char *wav_path, const char *mpath) {
     char ff[MAX_PATH];
     if (!find_ffmpeg(ff, MAX_PATH)) return 0;
     FILE *in = fopen(qpath, "rb");
@@ -41,9 +41,26 @@ int32_t qneo_transcode_file_to_mp4(const char *qpath, const char *mpath) {
     uint32_t rh = *(uint32_t *)(rhdr + 12);
     uint32_t rfps = *(uint32_t *)(rhdr + 16);
     uint32_t rcnt = *(uint32_t *)(rhdr + 20);
-    if (rw == 0 || rh == 0 || rfps == 0) {
+    if (rw == 0 || rh == 0) {
         fclose(in);
         return 0;
+    }
+    if (rfps == 0) rfps = 30;
+    double fps_val = (double)rfps;
+    if (rfps >= 1000) {
+        fps_val = (double)rfps / 1000.0;
+    }
+    if (fps_val < 1.0) fps_val = 1.0;
+
+    int has_wav = 0;
+    if (wav_path && wav_path[0] != '\0') {
+        DWORD attr = GetFileAttributesA(wav_path);
+        if (attr != INVALID_FILE_ATTRIBUTES) {
+            WIN32_FILE_ATTRIBUTE_DATA fad;
+            if (GetFileAttributesExA(wav_path, GetFileExInfoStandard, &fad) && fad.nFileSizeLow > 44) {
+                has_wav = 1;
+            }
+        }
     }
 
     size_t y_sz = (size_t)rw * rh;
@@ -67,10 +84,16 @@ int32_t qneo_transcode_file_to_mp4(const char *qpath, const char *mpath) {
         return 0;
     }
 
-    char cmd[1024];
-    snprintf(cmd, sizeof(cmd),
-        "\"\"%s\" -y -loglevel error -f rawvideo -pix_fmt yuv420p -s %ux%u -r %u -i - -c:v libx264 -preset fast -crf 20 -pix_fmt yuv420p -movflags +faststart \"%s\"\"",
-        ff, rw, rh, rfps, mpath);
+    char cmd[1536];
+    if (has_wav) {
+        snprintf(cmd, sizeof(cmd),
+            "\"\"%s\" -y -loglevel error -f rawvideo -pix_fmt yuv420p -s %ux%u -r %.3f -i - -i \"%s\" -c:v libx264 -preset fast -crf 20 -pix_fmt yuv420p -r 30 -c:a aac -b:a 192k -shortest -movflags +faststart \"%s\"\"",
+            ff, rw, rh, fps_val, wav_path, mpath);
+    } else {
+        snprintf(cmd, sizeof(cmd),
+            "\"\"%s\" -y -loglevel error -f rawvideo -pix_fmt yuv420p -s %ux%u -r %.3f -i - -c:v libx264 -preset fast -crf 20 -pix_fmt yuv420p -r 30 -movflags +faststart \"%s\"\"",
+            ff, rw, rh, fps_val, mpath);
+    }
     FILE *pipe = _popen(cmd, "wb");
     if (!pipe) {
         free(prev_y); free(prev_u); free(prev_v);
@@ -133,6 +156,10 @@ int32_t qneo_transcode_file_to_mp4(const char *qpath, const char *mpath) {
     return (rc == 0) ? 1 : 0;
 }
 
+int32_t qneo_transcode_file_to_mp4(const char *qpath, const char *mpath) {
+    return qneo_transcode_file_to_mp4_ex(qpath, NULL, mpath);
+}
+
 int32_t qneo_record_and_transcode(const uint8_t *qneo_path_ptr, size_t qneo_path_len, const uint8_t *mp4_path_ptr, size_t mp4_path_len, uint32_t frame_count, uint32_t fps) {
     if (!qneo_path_ptr || qneo_path_len == 0 || qneo_path_len >= MAX_PATH) return 0;
     if (!mp4_path_ptr || mp4_path_len == 0 || mp4_path_len >= MAX_PATH) return 0;
@@ -177,7 +204,7 @@ int32_t qneo_record_and_transcode(const uint8_t *qneo_path_ptr, size_t qneo_path
     *(uint32_t *)(fhdr + 4) = 3;
     *(uint32_t *)(fhdr + 8) = w;
     *(uint32_t *)(fhdr + 12) = h;
-    *(uint32_t *)(fhdr + 16) = fps;
+    *(uint32_t *)(fhdr + 16) = fps * 1000u;
     *(uint32_t *)(fhdr + 20) = frame_count;
     fwrite(fhdr, 1, sizeof(fhdr), qf);
 
@@ -231,12 +258,16 @@ int32_t qneo_record_and_transcode(const uint8_t *qneo_path_ptr, size_t qneo_path
         }
         if (interval_ms > 1) Sleep(interval_ms);
     }
-    fclose(qf);
     double rec_s = (double)(qneo_qpc_now_ns() - t_start) / 1e9;
+    uint32_t fps_milli = (rec_s > 0.05) ? (uint32_t)(((double)frame_count / rec_s) * 1000.0) : (fps * 1000u);
+    if (fps_milli < 1000u) fps_milli = 1000u;
+    fseek(qf, 16, SEEK_SET);
+    fwrite(&fps_milli, 1, 4, qf);
+    fclose(qf);
 
-    int transcoded = qneo_transcode_file_to_mp4(qpath, mpath);
-    printf("QNEOqwyenxen COLOR Record->MP4: frames=%u (skips=%u), qneo=%llu B in %.2fs, mp4_ok=%d\n",
-        frame_count, skip_frames, (unsigned long long)total_qneo_bytes, rec_s, transcoded);
+    int transcoded = qneo_transcode_file_to_mp4_ex(qpath, NULL, mpath);
+    printf("QNEOqwyenxen COLOR Record->MP4: frames=%u (skips=%u), actual_fps=%.2f, qneo=%llu B in %.2fs, mp4_ok=%d\n",
+        frame_count, skip_frames, (double)fps_milli / 1000.0, (unsigned long long)total_qneo_bytes, rec_s, transcoded);
 
     free(bgra); free(i420); free(prev_y); free(prev_u); free(prev_v);
     free(pkt_y); free(pkt_u); free(pkt_v);
