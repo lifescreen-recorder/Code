@@ -474,8 +474,11 @@ struct BloodPipeline {
                 if (!wf) { sys_cap.destroy(); mic_cap.destroy(); CoUninitialize(); return; }
                 write_wav_header_48k(wf, sr, 0);
                 uint32_t data_bytes = 0;
+                uint64_t total_frames_out = 0;
+                uint64_t aud_start_ns = qpc_now_ns();
                 std::vector<float> sbuf(4096, 0.0f), mbuf(4096, 0.0f);
                 std::vector<int16_t> pcm(4096, 0);
+                std::vector<int16_t> zeros(1920, 0);
                 while (running.load(std::memory_order_acquire)) {
                     if (paused.load(std::memory_order_relaxed)) { Sleep(5); continue; }
                     float sp = 0.0f, mp = 0.0f;
@@ -492,7 +495,16 @@ struct BloodPipeline {
                         }
                         fwrite(pcm.data(), sizeof(int16_t), n, wf);
                         data_bytes += n * 2;
+                        total_frames_out += n / 2;
                     } else {
+                        uint64_t elapsed_ns = qpc_now_ns() - aud_start_ns;
+                        uint64_t expected_frames = (elapsed_ns * sr) / 1000000000ULL;
+                        if (expected_frames > total_frames_out + 960) {
+                            uint64_t gap = std::min<uint64_t>(expected_frames - total_frames_out, 960);
+                            fwrite(zeros.data(), sizeof(int16_t), (size_t)(gap * 2), wf);
+                            data_bytes += (uint32_t)(gap * 4);
+                            total_frames_out += gap;
+                        }
                         Sleep(4);
                     }
                 }
@@ -503,7 +515,7 @@ struct BloodPipeline {
                 CoUninitialize();
             });
 
-            cap_thread = std::thread([this, w, h, target_fps, qneo_wav_path]() {
+            cap_thread = std::thread([this, w, h, target_fps, qneo_wav_path, st]() {
                 size_t bgra_sz = (size_t)w * h * 4;
                 size_t y_sz = (size_t)w * h;
                 size_t uv_sz = y_sz / 4;
@@ -512,8 +524,36 @@ struct BloodPipeline {
                 std::vector<uint8_t> bgra(bgra_sz), i420(i420_sz);
                 std::vector<uint8_t> prev_y(y_sz), prev_u(uv_sz), prev_v(uv_sz);
                 std::vector<uint8_t> pkt_y(pkt_cap), pkt_u(uv_sz * 2 + 16384), pkt_v(uv_sz * 2 + 16384);
+
+                DxgiCapture qdxgi;
+                ID3D11Texture2D* staging = nullptr;
+                bool use_dxgi = qdxgi.init((uint32_t)std::max(0, st.selected_monitor));
+                if (use_dxgi && qdxgi.width == w && qdxgi.height == h) {
+                    D3D11_TEXTURE2D_DESC sd = {};
+                    sd.Width = w;
+                    sd.Height = h;
+                    sd.MipLevels = 1;
+                    sd.ArraySize = 1;
+                    sd.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+                    sd.SampleDesc.Count = 1;
+                    sd.Usage = D3D11_USAGE_STAGING;
+                    sd.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+                    if (FAILED(qdxgi.device->CreateTexture2D(&sd, nullptr, &staging))) {
+                        use_dxgi = false;
+                    }
+                } else {
+                    use_dxgi = false;
+                }
+
                 FILE* qf = fopen(qneo_file_path.c_str(), "wb");
-                if (!qf) { running.store(false); return; }
+                if (!qf) {
+                    if (staging) staging->Release();
+                    qdxgi.destroy();
+                    running.store(false);
+                    return;
+                }
+                setvbuf(qf, nullptr, _IOFBF, 1024 * 1024);
+
                 uint8_t fhdr[24] = {0};
                 fhdr[0] = 'Q'; fhdr[1] = 'N'; fhdr[2] = 'E'; fhdr[3] = 'F';
                 *(uint32_t*)(fhdr + 4) = 3;
@@ -526,6 +566,7 @@ struct BloodPipeline {
                 uint64_t interval_ns = 1000000000ULL / target_fps;
                 uint64_t next_ns = start_ns + interval_ns;
                 uint32_t fidx = 0;
+                bool has_prev_bgra = false;
                 uint64_t cap_start_ns = qpc_now_ns();
                 while (running.load(std::memory_order_acquire)) {
                     uint64_t now = qpc_now_ns();
@@ -535,38 +576,67 @@ struct BloodPipeline {
                     }
                     duration_ns.store(qpc_now_ns() - start_ns, std::memory_order_relaxed);
                     if (paused.load(std::memory_order_relaxed)) { Sleep(10); continue; }
-                    qneo_fast_capture_bgra(bgra.data(), w, h);
-                    qneo_fast_bgra_to_i420(bgra.data(), w, h, i420.data(), i420_sz);
-                    const uint8_t* cy = i420.data();
-                    const uint8_t* cu = cy + y_sz;
-                    const uint8_t* cv = cu + uv_sz;
-                    if (fidx == 0) {
-                        uint64_t plen = qneo_fast_rle_encode(i420.data(), i420_sz, pkt_y.data(), pkt_cap);
-                        uint8_t ft = 1; uint32_t sz32 = (uint32_t)plen;
-                        fwrite(&ft, 1, 1, qf); fwrite(&sz32, 1, 4, qf); fwrite(pkt_y.data(), 1, (size_t)plen, qf);
-                        file_bytes.fetch_add(5 + plen, std::memory_order_relaxed);
-                        memcpy(prev_y.data(), cy, y_sz);
-                        memcpy(prev_u.data(), cu, uv_sz);
-                        memcpy(prev_v.data(), cv, uv_sz);
+
+                    bool new_frame = false;
+                    if (use_dxgi && staging) {
+                        ID3D11Texture2D* tex = qdxgi.acquire(4);
+                        if (tex) {
+                            qdxgi.context->CopyResource(staging, tex);
+                            D3D11_MAPPED_SUBRESOURCE mr = {};
+                            if (SUCCEEDED(qdxgi.context->Map(staging, 0, D3D11_MAP_READ, 0, &mr))) {
+                                const uint8_t* src_row = (const uint8_t*)mr.pData;
+                                for (uint32_t row = 0; row < h; row++) {
+                                    memcpy(bgra.data() + (size_t)row * w * 4, src_row + (size_t)row * mr.RowPitch, (size_t)w * 4);
+                                }
+                                qdxgi.context->Unmap(staging, 0);
+                                new_frame = true;
+                                has_prev_bgra = true;
+                            }
+                        }
+                    }
+                    if (!new_frame && !has_prev_bgra) {
+                        qneo_fast_capture_bgra(bgra.data(), w, h);
+                        new_frame = true;
+                        has_prev_bgra = true;
+                    }
+
+                    if (!new_frame && fidx > 0) {
+                        uint8_t ft = 3; uint32_t sz32 = 0;
+                        fwrite(&ft, 1, 1, qf); fwrite(&sz32, 1, 4, qf);
+                        file_bytes.fetch_add(5, std::memory_order_relaxed);
                     } else {
-                        uint32_t dy = 0, du = 0, dv = 0;
-                        uint64_t ly = qneo_fast_tile_delta_encode(prev_y.data(), cy, w, h, 16, pkt_y.data(), pkt_cap, &dy);
-                        uint64_t lu = qneo_fast_tile_delta_encode(prev_u.data(), cu, w / 2, h / 2, 8, pkt_u.data(), pkt_u.size(), &du);
-                        uint64_t lv = qneo_fast_tile_delta_encode(prev_v.data(), cv, w / 2, h / 2, 8, pkt_v.data(), pkt_v.size(), &dv);
-                        if (dy == 0 && du == 0 && dv == 0) {
-                            uint8_t ft = 3; uint32_t sz32 = 0;
-                            fwrite(&ft, 1, 1, qf); fwrite(&sz32, 1, 4, qf);
-                            file_bytes.fetch_add(5, std::memory_order_relaxed);
-                        } else {
-                            uint8_t ft = 2; uint32_t lens[3] = { (uint32_t)ly, (uint32_t)lu, (uint32_t)lv };
-                            fwrite(&ft, 1, 1, qf); fwrite(lens, 4, 3, qf);
-                            if (ly > 0) fwrite(pkt_y.data(), 1, (size_t)ly, qf);
-                            if (lu > 0) fwrite(pkt_u.data(), 1, (size_t)lu, qf);
-                            if (lv > 0) fwrite(pkt_v.data(), 1, (size_t)lv, qf);
-                            file_bytes.fetch_add(13 + ly + lu + lv, std::memory_order_relaxed);
+                        qneo_fast_bgra_to_i420(bgra.data(), w, h, i420.data(), i420_sz);
+                        const uint8_t* cy = i420.data();
+                        const uint8_t* cu = cy + y_sz;
+                        const uint8_t* cv = cu + uv_sz;
+                        if (fidx == 0) {
+                            uint64_t plen = qneo_fast_rle_encode(i420.data(), i420_sz, pkt_y.data(), pkt_cap);
+                            uint8_t ft = 1; uint32_t sz32 = (uint32_t)plen;
+                            fwrite(&ft, 1, 1, qf); fwrite(&sz32, 1, 4, qf); fwrite(pkt_y.data(), 1, (size_t)plen, qf);
+                            file_bytes.fetch_add(5 + plen, std::memory_order_relaxed);
                             memcpy(prev_y.data(), cy, y_sz);
                             memcpy(prev_u.data(), cu, uv_sz);
                             memcpy(prev_v.data(), cv, uv_sz);
+                        } else {
+                            uint32_t dy = 0, du = 0, dv = 0;
+                            uint64_t ly = qneo_fast_tile_delta_encode(prev_y.data(), cy, w, h, 16, pkt_y.data(), pkt_cap, &dy);
+                            uint64_t lu = qneo_fast_tile_delta_encode(prev_u.data(), cu, w / 2, h / 2, 8, pkt_u.data(), pkt_u.size(), &du);
+                            uint64_t lv = qneo_fast_tile_delta_encode(prev_v.data(), cv, w / 2, h / 2, 8, pkt_v.data(), pkt_v.size(), &dv);
+                            if (dy == 0 && du == 0 && dv == 0) {
+                                uint8_t ft = 3; uint32_t sz32 = 0;
+                                fwrite(&ft, 1, 1, qf); fwrite(&sz32, 1, 4, qf);
+                                file_bytes.fetch_add(5, std::memory_order_relaxed);
+                            } else {
+                                uint8_t ft = 2; uint32_t lens[3] = { (uint32_t)ly, (uint32_t)lu, (uint32_t)lv };
+                                fwrite(&ft, 1, 1, qf); fwrite(lens, 4, 3, qf);
+                                if (ly > 0) fwrite(pkt_y.data(), 1, (size_t)ly, qf);
+                                if (lu > 0) fwrite(pkt_u.data(), 1, (size_t)lu, qf);
+                                if (lv > 0) fwrite(pkt_v.data(), 1, (size_t)lv, qf);
+                                file_bytes.fetch_add(13 + ly + lu + lv, std::memory_order_relaxed);
+                                memcpy(prev_y.data(), cy, y_sz);
+                                memcpy(prev_u.data(), cu, uv_sz);
+                                memcpy(prev_v.data(), cv, uv_sz);
+                            }
                         }
                     }
                     fidx++;
@@ -582,6 +652,8 @@ struct BloodPipeline {
                 fwrite(&fps_milli, 1, 4, qf);
                 fwrite(&fidx, 1, 4, qf);
                 fclose(qf);
+                if (staging) staging->Release();
+                qdxgi.destroy();
                 Sleep(60);
                 qneo_transcode_file_to_mp4_ex(qneo_file_path.c_str(), qneo_wav_path.c_str(), qneo_mp4_path.c_str());
             });

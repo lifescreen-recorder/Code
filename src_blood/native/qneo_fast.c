@@ -69,26 +69,28 @@ uint64_t qneo_fast_bgra_to_i420(const uint8_t *bgra, uint32_t w, uint32_t h, uin
     uint8_t *u_plane = out_i420 + y_size;
     uint8_t *v_plane = out_i420 + y_size + uv_size;
 
-    for (uint32_t y = 0; y < h; y++) {
-        const uint8_t *row = bgra + (size_t)y * w * 4;
-        uint8_t *yrow = y_plane + (size_t)y * w;
-        for (uint32_t x = 0; x < w; x++) {
-            int r = row[x * 4 + 2];
-            int g = row[x * 4 + 1];
-            int b = row[x * 4 + 0];
-            yrow[x] = (uint8_t)(((66 * r + 129 * g + 25 * b + 128) >> 8) + 16);
-        }
-    }
     for (uint32_t y = 0; y < uv_h; y++) {
         const uint8_t *r0 = bgra + (size_t)(y * 2) * w * 4;
-        const uint8_t *r1 = bgra + (size_t)(y * 2 + 1) * w * 4;
+        const uint8_t *r1 = r0 + (size_t)w * 4;
+        uint8_t *y0 = y_plane + (size_t)(y * 2) * w;
+        uint8_t *y1 = y0 + w;
         uint8_t *urow = u_plane + (size_t)y * uv_w;
         uint8_t *vrow = v_plane + (size_t)y * uv_w;
         for (uint32_t x = 0; x < uv_w; x++) {
             size_t ox = (size_t)x * 8;
-            int r = (r0[ox + 2] + r0[ox + 6] + r1[ox + 2] + r1[ox + 6]) >> 2;
-            int g = (r0[ox + 1] + r0[ox + 5] + r1[ox + 1] + r1[ox + 5]) >> 2;
-            int b = (r0[ox + 0] + r0[ox + 4] + r1[ox + 0] + r1[ox + 4]) >> 2;
+            int b00 = r0[ox + 0], g00 = r0[ox + 1], red00 = r0[ox + 2];
+            int b01 = r0[ox + 4], g01 = r0[ox + 5], red01 = r0[ox + 6];
+            int b10 = r1[ox + 0], g10 = r1[ox + 1], red10 = r1[ox + 2];
+            int b11 = r1[ox + 4], g11 = r1[ox + 5], red11 = r1[ox + 6];
+
+            y0[x * 2 + 0] = (uint8_t)(((66 * red00 + 129 * g00 + 25 * b00 + 128) >> 8) + 16);
+            y0[x * 2 + 1] = (uint8_t)(((66 * red01 + 129 * g01 + 25 * b01 + 128) >> 8) + 16);
+            y1[x * 2 + 0] = (uint8_t)(((66 * red10 + 129 * g10 + 25 * b10 + 128) >> 8) + 16);
+            y1[x * 2 + 1] = (uint8_t)(((66 * red11 + 129 * g11 + 25 * b11 + 128) >> 8) + 16);
+
+            int r = (red00 + red01 + red10 + red11) >> 2;
+            int g = (g00 + g01 + g10 + g11) >> 2;
+            int b = (b00 + b01 + b10 + b11) >> 2;
             urow[x] = (uint8_t)(((-38 * r - 74 * g + 112 * b + 128) >> 8) + 128);
             vrow[x] = (uint8_t)(((112 * r - 94 * g - 18 * b + 128) >> 8) + 128);
         }
@@ -202,16 +204,18 @@ uint64_t qneo_fast_rle_decode(const uint8_t *in, size_t in_len, uint8_t *out, si
 uint64_t qneo_fast_tile_delta_encode(const uint8_t *prev, const uint8_t *curr, uint32_t w, uint32_t h, uint32_t tile, uint8_t *out, size_t out_cap, uint32_t *out_dirty) {
     uint32_t tx_cnt = (w + tile - 1) / tile;
     uint32_t ty_cnt = (h + tile - 1) / tile;
-    size_t o = 0;
+    size_t o = 4;
     uint32_t dirty = 0;
     if (out_cap < 8) return 0;
-    o = 4;
 
-    uint8_t *tile_buf = (uint8_t *)malloc((size_t)tile * tile);
-    uint8_t *enc_buf = (uint8_t *)malloc((size_t)tile * tile * 2 + 16);
+    uint8_t stack_tile[256];
+    uint8_t stack_enc[544];
+    int use_heap = (tile > 16);
+    uint8_t *tile_buf = use_heap ? (uint8_t *)malloc((size_t)tile * tile) : stack_tile;
+    uint8_t *enc_buf = use_heap ? (uint8_t *)malloc((size_t)tile * tile * 2 + 16) : stack_enc;
+    size_t enc_cap = use_heap ? ((size_t)tile * tile * 2 + 16) : sizeof(stack_enc);
     if (!tile_buf || !enc_buf) {
-        free(tile_buf);
-        free(enc_buf);
+        if (use_heap) { free(tile_buf); free(enc_buf); }
         return 0;
     }
 
@@ -222,11 +226,22 @@ uint64_t qneo_fast_tile_delta_encode(const uint8_t *prev, const uint8_t *curr, u
             uint32_t x0 = tx * tile;
             uint32_t tw = (x0 + tile <= w) ? tile : (w - x0);
             int changed = 0;
-            for (uint32_t r = 0; r < th; r++) {
-                size_t off = (size_t)(y0 + r) * w + x0;
-                if (memcmp(prev + off, curr + off, tw) != 0) {
-                    changed = 1;
-                    break;
+            if (tw == 16) {
+                for (uint32_t r = 0; r < th; r++) {
+                    size_t off = (size_t)(y0 + r) * w + x0;
+                    const uint64_t *pa = (const uint64_t *)(prev + off);
+                    const uint64_t *pb = (const uint64_t *)(curr + off);
+                    if (pa[0] != pb[0] || pa[1] != pb[1]) { changed = 1; break; }
+                }
+            } else if (tw == 8) {
+                for (uint32_t r = 0; r < th; r++) {
+                    size_t off = (size_t)(y0 + r) * w + x0;
+                    if (*(const uint64_t *)(prev + off) != *(const uint64_t *)(curr + off)) { changed = 1; break; }
+                }
+            } else {
+                for (uint32_t r = 0; r < th; r++) {
+                    size_t off = (size_t)(y0 + r) * w + x0;
+                    if (memcmp(prev + off, curr + off, tw) != 0) { changed = 1; break; }
                 }
             }
             if (!changed) continue;
@@ -241,10 +256,9 @@ uint64_t qneo_fast_tile_delta_encode(const uint8_t *prev, const uint8_t *curr, u
                     left = v;
                 }
             }
-            size_t elen = (size_t)qneo_fast_rle_encode(tile_buf, tlen, enc_buf, (size_t)tile * tile * 2 + 16);
+            size_t elen = (size_t)qneo_fast_rle_encode(tile_buf, tlen, enc_buf, enc_cap);
             if (o + 8 + elen > out_cap) {
-                free(tile_buf);
-                free(enc_buf);
+                if (use_heap) { free(tile_buf); free(enc_buf); }
                 return 0;
             }
             *(uint16_t *)(out + o) = (uint16_t)tx;
@@ -257,8 +271,7 @@ uint64_t qneo_fast_tile_delta_encode(const uint8_t *prev, const uint8_t *curr, u
     }
     *(uint32_t *)out = dirty;
     if (out_dirty) *out_dirty = dirty;
-    free(tile_buf);
-    free(enc_buf);
+    if (use_heap) { free(tile_buf); free(enc_buf); }
     return (uint64_t)o;
 }
 
@@ -269,7 +282,9 @@ uint64_t qneo_fast_tile_delta_decode(const uint8_t *prev, uint8_t *out_frame, ui
     uint32_t dirty = *(const uint32_t *)pkt;
     size_t o = 4;
 
-    uint8_t *tile_buf = (uint8_t *)malloc((size_t)tile * tile);
+    uint8_t stack_tile[256];
+    int use_heap = (tile > 16);
+    uint8_t *tile_buf = use_heap ? (uint8_t *)malloc((size_t)tile * tile) : stack_tile;
     if (!tile_buf) return 0;
 
     for (uint32_t i = 0; i < dirty; i++) {
@@ -297,7 +312,7 @@ uint64_t qneo_fast_tile_delta_decode(const uint8_t *prev, uint8_t *out_frame, ui
             }
         }
     }
-    free(tile_buf);
+    if (use_heap) free(tile_buf);
     return (uint64_t)frame_sz;
 }
 
