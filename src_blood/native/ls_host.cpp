@@ -253,6 +253,12 @@ struct DxgiCapture {
         DXGI_OUTDUPL_FRAME_INFO fi = {};
         HRESULT hr = dup->AcquireNextFrame(timeout_ms, &fi, &res);
         if (hr == DXGI_ERROR_WAIT_TIMEOUT) return nullptr;
+        if (hr == DXGI_ERROR_ACCESS_LOST || hr == DXGI_ERROR_INVALID_CALL) {
+            uint32_t m = monitor_idx;
+            destroy();
+            init(m);
+            return nullptr;
+        }
         if (FAILED(hr)) return nullptr;
         ID3D11Texture2D* tex = nullptr;
         if (SUCCEEDED(res->QueryInterface(__uuidof(ID3D11Texture2D), (void**)&tex)) && tex) {

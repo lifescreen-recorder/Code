@@ -3192,7 +3192,11 @@ void imgui_window_render_ui(UiState* state) {
                     state->action_settings_changed = true;
                 }
                 ImGui::SameLine(half_col_x);
-                if (ImGui::Checkbox(tr(lang, "Overlay (F9)", "Оверлей (F9)", "悬浮窗 (F9)", "Overlay (F9)", "Overlay (F9)", "Nakładka (F9)"), &state->show_overlay_indicator)) {
+                char hk_ov[64], ov_lbl[96];
+                format_keybind(&g_keybinds[0], hk_ov, sizeof(hk_ov));
+                snprintf(ov_lbl, sizeof(ov_lbl), "%s (%s)##OvChk",
+                    tr(lang, "Overlay", "Оверлей", "悬浮窗", "Overlay", "Overlay", "Nakładka"), hk_ov);
+                if (ImGui::Checkbox(ov_lbl, &state->show_overlay_indicator)) {
                     state->action_settings_changed = true;
                 }
 
@@ -3661,6 +3665,8 @@ void imgui_window_render_ui(UiState* state) {
             {
                 float a_inner_w = ImGui::GetContentRegionAvail().x;
                 float btn_h = (h_row3 > 200.0f) ? 48.0f : 42.0f;
+                char hk_rec_lbl[64];
+                format_keybind(&g_keybinds[0], hk_rec_lbl, sizeof(hk_rec_lbl));
                 if (!is_recording) {
                     float rec_btn_w = (a_inner_w < 440.0f) ? (a_inner_w - 20.0f) : 420.0f;
                     ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (a_inner_w - rec_btn_w) * 0.5f);
@@ -3668,15 +3674,10 @@ void imgui_window_render_ui(UiState* state) {
                     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.95f, 0.24f, 0.33f, 1.00f));
                     ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.72f, 0.12f, 0.20f, 1.00f));
                     ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.00f, 1.00f, 1.00f, 1.00f));
-                    if (ImGui::Button(
-                        ic("\xEE\x9F\x88", tr(lang,
-                            "START RECORDING (F9)",
-                            "ПОЧАТИ ЗАПИС (F9)",
-                            "开始录制 (F9)",
-                            "AUFNAHME STARTEN (F9)",
-                            "DÉMARRER L'ENREGISTREMENT (F9)",
-                            "ROZPOCZNIJ NAGRYWANIE (F9)")),
-                        ImVec2(rec_btn_w, btn_h))) {
+                    char start_lbl[128];
+                    snprintf(start_lbl, sizeof(start_lbl), "%s (%s)##RecStart",
+                        tr(lang, "START RECORDING", "ПОЧАТИ ЗАПИС", "开始录制", "AUFNAHME STARTEN", "DÉMARRER", "ROZPOCZNIJ"), hk_rec_lbl);
+                    if (ImGui::Button(ic("\xEE\x9F\x88", start_lbl), ImVec2(rec_btn_w, btn_h))) {
                         state->action_start_requested = true;
                     }
                     ImGui::PopStyleColor(4);
@@ -3687,9 +3688,10 @@ void imgui_window_render_ui(UiState* state) {
                     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.92f, 0.28f, 0.34f, 1.00f));
                     ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.68f, 0.14f, 0.20f, 1.00f));
                     ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.00f, 1.00f, 1.00f, 1.00f));
-                    if (ImGui::Button(
-                        ic("\xEE\x9C\x9A", tr(lang, "STOP (F9)", "ЗУПИНИТИ (F9)", "停止录制 (F9)", "STOPP (F9)", "ARRÊTER (F9)", "ZATRZYMAJ (F9)")),
-                        ImVec2(270, btn_h))) {
+                    char stop_lbl[128];
+                    snprintf(stop_lbl, sizeof(stop_lbl), "%s (%s)##RecStop",
+                        tr(lang, "STOP", "ЗУПИНИТИ", "停止录制", "STOPP", "ARRÊTER", "ZATRZYMAJ"), hk_rec_lbl);
+                    if (ImGui::Button(ic("\xEE\x9C\x9A", stop_lbl), ImVec2(270, btn_h))) {
                         state->action_stop_requested = true;
                     }
                     ImGui::PopStyleColor(4);
@@ -4229,6 +4231,34 @@ void imgui_window_render_ui(UiState* state) {
             float st_left_w = st_total_w * 0.64f;
             float st_right_w = st_total_w - st_left_w - st_gap;
 
+            static int s_streamActiveScene = 0;
+            static int s_streamTransition = 1;
+            static int s_streamTransMs = 450;
+            static float s_streamTransProg = 1.0f;
+            static bool s_widgetEnabled = false;
+            static char s_widgetUrl[512] = "";
+            static float s_widgetX = 72.0f;
+            static float s_widgetY = 6.0f;
+            static float s_widgetW = 24.0f;
+            static float s_widgetH = 18.0f;
+            static float s_widgetOpacity = 0.92f;
+            static int s_streamAudioKbps = 160;
+            static int s_streamKeyframe = 2;
+            static int s_streamRc = 0;
+            static bool s_streamLowLatency = true;
+            static bool s_streamReconnect = true;
+
+            if (s_streamTransProg < 1.0f) {
+                float step = ImGui::GetIO().DeltaTime / ((float)(s_streamTransMs > 50 ? s_streamTransMs : 50) / 1000.0f);
+                s_streamTransProg += step;
+                if (s_streamTransProg > 1.0f) s_streamTransProg = 1.0f;
+            }
+
+            char hk_st_rec[64];
+            char hk_st_live[64];
+            format_keybind(&g_keybinds[0], hk_st_rec, sizeof(hk_st_rec));
+            format_keybind(&g_keybinds[2], hk_st_live, sizeof(hk_st_live));
+
             ImGui::PushStyleColor(ImGuiCol_ChildBg, theme_card_bg());
             ImGui::BeginChild("StreamConfigCard", ImVec2(st_left_w, st_total_h), true);
             {
@@ -4243,7 +4273,11 @@ void imgui_window_render_ui(UiState* state) {
                 ImGui::Separator();
                 ImGui::Spacing();
 
-                if (ImGui::Checkbox(tr(lang, "Enable Live Streaming when pressing Start (F9)", "Увімкнути трансляцію при старті (F9)", "点击开始 (F9) 时同时直播", "Live-Streaming beim Start aktivieren (F9)", "Activer la diffusion au démarrage (F9)", "Włącz transmisję po starcie (F9)"), &state->stream_enabled)) {
+                char st_chk_lbl[160];
+                snprintf(st_chk_lbl, sizeof(st_chk_lbl), "%s (%s)##StEnChk",
+                    tr(lang, "Enable Live Streaming when pressing Start", "Увімкнути трансляцію при старті", "点击开始时同时直播", "Live-Streaming beim Start aktivieren", "Activer la diffusion au démarrage", "Włącz transmisję po starcie"),
+                    hk_st_rec);
+                if (ImGui::Checkbox(st_chk_lbl, &state->stream_enabled)) {
                     state->action_settings_changed = true;
                 }
                 ImGui::Spacing();
@@ -4257,6 +4291,7 @@ void imgui_window_render_ui(UiState* state) {
                     ImVec4(0.18f, 0.72f, 0.24f, 1.0f),
                     ImVec4(0.14f, 0.48f, 0.88f, 1.0f)
                 };
+                ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.0f, 6.0f));
                 for (int si = 0; si < 4; si++) {
                     if (si > 0) ImGui::SameLine();
                     bool active_s = (state->stream_service == si);
@@ -4265,7 +4300,9 @@ void imgui_window_render_ui(UiState* state) {
                         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, svc_cols[si]);
                         ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
                     }
-                    if (ImGui::Button(svc_names[si], ImVec2(p_btn_w, 32.0f))) {
+                    char sbid[48];
+                    snprintf(sbid, sizeof(sbid), "%s##Svc%d", svc_names[si], si);
+                    if (ImGui::Button(sbid, ImVec2(p_btn_w, 36.0f))) {
                         state->stream_service = si;
                         if (si == 0) snprintf(state->stream_url, sizeof(state->stream_url), "rtmp:%s%sa.rtmp.youtube.com/live2", "/", "/");
                         else if (si == 1) snprintf(state->stream_url, sizeof(state->stream_url), "rtmp:%s%slive.twitch.tv/app", "/", "/");
@@ -4274,6 +4311,7 @@ void imgui_window_render_ui(UiState* state) {
                     }
                     if (active_s) ImGui::PopStyleColor(3);
                 }
+                ImGui::PopStyleVar();
 
                 ImGui::Spacing();
                 ImGui::TextDisabled("%s", tr(lang, "Ingest Server URL:", "Адреса сервера (RTMP/RTMPS/SRT):", "推流服务器地址:", "Server-URL:", "URL du serveur :", "Adres serwera:"));
@@ -4282,7 +4320,7 @@ void imgui_window_render_ui(UiState* state) {
 
                 ImGui::Spacing();
                 ImGui::TextDisabled("%s", tr(lang, "Stream Key (keep secret):", "Ключ трансляції (не показуйте іншим):", "串流密钥 (请勿泄露):", "Stream-Schlüssel:", "Clé de diffusion :", "Klucz transmisji:"));
-                float eye_w = 88.0f;
+                float eye_w = 96.0f;
                 ImGui::SetNextItemWidth(c_inner_w - eye_w - st_gap);
                 ImGuiInputTextFlags key_flags = s_showStreamKey ? 0 : ImGuiInputTextFlags_Password;
                 ImGui::InputText("##StreamKeyInput", state->stream_key, sizeof(state->stream_key), key_flags);
@@ -4290,8 +4328,59 @@ void imgui_window_render_ui(UiState* state) {
                 if (ImGui::Button(s_showStreamKey
                         ? tr(lang, "Hide##Sk", "Сховати##Sk", "隐藏##Sk", "Verbergen##Sk", "Masquer##Sk", "Ukryj##Sk")
                         : tr(lang, "Show##Sk", "Показати##Sk", "显示##Sk", "Zeigen##Sk", "Afficher##Sk", "Pokaż##Sk"),
-                        ImVec2(eye_w, 26.0f))) {
+                        ImVec2(eye_w, 30.0f))) {
                     s_showStreamKey = !s_showStreamKey;
+                }
+
+                ImGui::Spacing();
+                ImGui::Separator();
+                ImGui::Spacing();
+                ImGui::TextColored(theme_section_color(), "%s",
+                    tr(lang, "SCENES & TRANSITIONS", "СЦЕНИ ТА ПЕРЕХОДИ", "场景与转场", "SZENEN & ÜBERGÄNGE", "SCÈNES & TRANSITIONS", "SCENY I PRZEJŚCIA"));
+                float sc_w = (c_inner_w - st_gap * 2.0f) / 3.0f;
+                if (s_streamActiveScene == 0) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.14f, 0.50f, 0.92f, 1.0f));
+                if (ImGui::Button(tr(lang, "Scene A: Screen##ScA", "Сцена A: Екран##ScA", "场景 A: 屏幕##ScA", "Szene A##ScA", "Scène A##ScA", "Scena A##ScA"), ImVec2(sc_w, 32.0f))) {
+                    if (s_streamActiveScene != 0) { s_streamActiveScene = 0; s_streamTransProg = 0.0f; }
+                }
+                if (s_streamActiveScene == 0) ImGui::PopStyleColor();
+                ImGui::SameLine();
+                if (s_streamActiveScene == 1) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.56f, 0.27f, 0.96f, 1.0f));
+                if (ImGui::Button(tr(lang, "Scene B: Cam+Widget##ScB", "Сцена B: Камера+Віджет##ScB", "场景 B: 相机+组件##ScB", "Szene B##ScB", "Scène B##ScB", "Scena B##ScB"), ImVec2(sc_w, 32.0f))) {
+                    if (s_streamActiveScene != 1) { s_streamActiveScene = 1; s_streamTransProg = 0.0f; }
+                }
+                if (s_streamActiveScene == 1) ImGui::PopStyleColor();
+                ImGui::SameLine();
+                if (ImGui::Button(tr(lang, "Switch Scene##SwSc", "Перемкнути сцену##SwSc", "切换场景##SwSc", "Wechseln##SwSc", "Basculer##SwSc", "Przełącz##SwSc"), ImVec2(sc_w, 32.0f))) {
+                    s_streamActiveScene = 1 - s_streamActiveScene;
+                    s_streamTransProg = 0.0f;
+                }
+                const char* tr_names[4] = { "Cut", "Fade", "Slide", "Zoom" };
+                ImGui::SetNextItemWidth(c_inner_w * 0.48f);
+                ImGui::Combo("##StTransType", &s_streamTransition, tr_names, 4);
+                ImGui::SameLine();
+                ImGui::SetNextItemWidth(c_inner_w * 0.48f);
+                ImGui::SliderInt("##StTransMs", &s_streamTransMs, 100, 1200, "%d ms");
+                ImGui::ProgressBar(s_streamTransProg, ImVec2(c_inner_w, 8.0f), "");
+
+                ImGui::Spacing();
+                ImGui::Separator();
+                ImGui::Spacing();
+                ImGui::TextColored(theme_section_color(), "%s",
+                    tr(lang, "WEB WIDGET & OVERLAY LAYER", "ШАР ВІДЖЕТУ / САЙТУ (OVERLAY)", "网页挂件叠加层", "WEB-WIDGET-EBENE", "COUCHE WIDGET WEB", "WARSTWA WIDŻETU WEB"));
+                ImGui::Checkbox(tr(lang, "Enable Web Widget Layer##WdEn", "Увімкнути веб-віджет на сцені##WdEn", "启用网页挂件##WdEn", "Widget aktivieren##WdEn", "Activer le widget##WdEn", "Włącz widżet##WdEn"), &s_widgetEnabled);
+                if (s_widgetEnabled) {
+                    ImGui::SetNextItemWidth(c_inner_w);
+                    ImGui::InputTextWithHint("##WdUrl", "https://streamlabs.com/alert-box/...", s_widgetUrl, sizeof(s_widgetUrl));
+                    ImGui::SetNextItemWidth((c_inner_w - st_gap) * 0.5f);
+                    ImGui::SliderFloat("##WdX", &s_widgetX, 0.0f, 100.0f, "X: %.0f%%");
+                    ImGui::SameLine();
+                    ImGui::SetNextItemWidth((c_inner_w - st_gap) * 0.5f);
+                    ImGui::SliderFloat("##WdY", &s_widgetY, 0.0f, 100.0f, "Y: %.0f%%");
+                    ImGui::SetNextItemWidth((c_inner_w - st_gap) * 0.5f);
+                    ImGui::SliderFloat("##WdW", &s_widgetW, 8.0f, 100.0f, "W: %.0f%%");
+                    ImGui::SameLine();
+                    ImGui::SetNextItemWidth((c_inner_w - st_gap) * 0.5f);
+                    ImGui::SliderFloat("##WdOp", &s_widgetOpacity, 0.1f, 1.0f, "Opacity: %.2f");
                 }
 
                 ImGui::Spacing();
@@ -4301,22 +4390,33 @@ void imgui_window_render_ui(UiState* state) {
                 if (ImGui::Checkbox(tr(lang, "Save local backup video file while streaming", "Зберігати локальну копію відео на ПК під час ефіру", "直播同时在本地保存录像", "Während des Streams lokal aufzeichnen", "Enregistrer une copie locale pendant le live", "Zapisuj lokalną kopię podczas transmisji"), &state->stream_record_local)) {
                     state->action_settings_changed = true;
                 }
-                ImGui::Spacing();
+                ImGui::Checkbox(tr(lang, "Low-Latency Mode##StLL", "Мінімальна затримка##StLL", "低延迟模式##StLL", "Geringe Latenz##StLL", "Faible latence##StLL", "Niskie opóźnienie##StLL"), &s_streamLowLatency);
+                ImGui::SameLine();
+                ImGui::Checkbox(tr(lang, "Auto-Reconnect##StRC", "Авто-перепідключення##StRC", "自动重连##StRC", "Auto-Reconnect##StRC", "Reconnexion auto##StRC", "Auto-ponów##StRC"), &s_streamReconnect);
 
                 ImGui::SetNextItemWidth(c_inner_w);
-                ImGui::SliderInt("##StreamBitrate", &state->stream_bitrate_kbps, 1500, 12000, tr(lang, "Stream Bitrate: %d kbps (CBR)", "Бітрейт ефіру: %d kbps (CBR)", "推流码率: %d kbps (CBR)", "Stream-Bitrate: %d kbps (CBR)", "Débit : %d kbps (CBR)", "Bitrate: %d kbps (CBR)"));
+                ImGui::SliderInt("##StreamBitrate", &state->stream_bitrate_kbps, 1500, 12000, tr(lang, "Stream Bitrate: %d kbps", "Бітрейт ефіру: %d kbps", "推流码率: %d kbps", "Stream-Bitrate: %d kbps", "Débit : %d kbps", "Bitrate: %d kbps"));
+                const char* rc_modes[2] = { "CBR", "VBR" };
+                ImGui::SetNextItemWidth((c_inner_w - st_gap * 2.0f) / 3.0f);
+                ImGui::Combo("##StRc", &s_streamRc, rc_modes, 2);
+                ImGui::SameLine();
+                ImGui::SetNextItemWidth((c_inner_w - st_gap * 2.0f) / 3.0f);
+                ImGui::SliderInt("##StKf", &s_streamKeyframe, 1, 4, "KF: %ds");
+                ImGui::SameLine();
+                ImGui::SetNextItemWidth((c_inner_w - st_gap * 2.0f) / 3.0f);
+                ImGui::SliderInt("##StAudBr", &s_streamAudioKbps, 96, 320, "Audio: %dk");
+
                 float chip_w = (c_inner_w - st_gap * 3.0f) / 4.0f;
                 const int presets_br[4] = { 3000, 4500, 6000, 8000 };
                 const char* presets_lbl[4] = { "3M (720p30)", "4.5M (720p60)", "6M (1080p)", "8M (HQ)" };
                 for (int pi = 0; pi < 4; pi++) {
                     if (pi > 0) ImGui::SameLine();
-                    if (ImGui::Button(presets_lbl[pi], ImVec2(chip_w, 24.0f))) {
+                    if (ImGui::Button(presets_lbl[pi], ImVec2(chip_w, 28.0f))) {
                         state->stream_bitrate_kbps = presets_br[pi];
                         state->action_settings_changed = true;
                     }
                 }
 
-                ImGui::Spacing();
                 ImGui::Spacing();
                 float act_w = (c_inner_w < 380.0f) ? c_inner_w : 340.0f;
                 ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (c_inner_w - act_w) * 0.5f);
@@ -4324,7 +4424,10 @@ void imgui_window_render_ui(UiState* state) {
                     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.86f, 0.16f, 0.25f, 1.00f));
                     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.95f, 0.24f, 0.33f, 1.00f));
                     ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
-                    if (ImGui::Button(ic("\xEE\x9C\x81", tr(lang, "GO LIVE (F9)", "ПОЧАТИ ЕФІР (F9)", "开始直播 (F9)", "LIVE GEHEN (F9)", "PASSER EN DIRECT (F9)", "ROZPOCZNIJ LIVE (F9)")), ImVec2(act_w, 44.0f))) {
+                    char live_lbl[128];
+                    snprintf(live_lbl, sizeof(live_lbl), "%s (%s)##GoLiveBtn",
+                        tr(lang, "GO LIVE", "ПОЧАТИ ЕФІР", "开始直播", "LIVE GEHEN", "PASSER EN DIRECT", "ROZPOCZNIJ LIVE"), hk_st_live);
+                    if (ImGui::Button(ic("\xEE\x9C\x81", live_lbl), ImVec2(act_w, 44.0f))) {
                         state->stream_enabled = true;
                         state->action_start_requested = true;
                     }
@@ -4333,7 +4436,10 @@ void imgui_window_render_ui(UiState* state) {
                     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.24f, 0.28f, 0.36f, 1.00f));
                     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.32f, 0.38f, 0.48f, 1.00f));
                     ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
-                    if (ImGui::Button(ic("\xEE\x9C\x9A", tr(lang, "END STREAM (F9)", "ЗАВЕРШИТИ ЕФІР (F9)", "结束直播 (F9)", "STREAM BEENDEN (F9)", "ARRÊTER LE DIRECT (F9)", "ZAKOŃCZ LIVE (F9)")), ImVec2(act_w, 44.0f))) {
+                    char end_lbl[128];
+                    snprintf(end_lbl, sizeof(end_lbl), "%s (%s)##EndLiveBtn",
+                        tr(lang, "END STREAM", "ЗАВЕРШИТИ ЕФІР", "结束直播", "STREAM BEENDEN", "ARRÊTER LE DIRECT", "ZAKOŃCZ LIVE"), hk_st_live);
+                    if (ImGui::Button(ic("\xEE\x9C\x9A", end_lbl), ImVec2(act_w, 44.0f))) {
                         state->action_stop_requested = true;
                     }
                     ImGui::PopStyleColor(3);
@@ -4553,6 +4659,38 @@ void imgui_window_render_ui(UiState* state) {
                 ImGui::SliderFloat("##ShCt", &s_shotFilters.contrast, 0.5f, 1.8f, tr(lang, "Contrast: %.2f", "Контраст: %.2f", "对比度: %.2f", "Kontrast: %.2f", "Contraste : %.2f", "Kontrast: %.2f"));
                 ImGui::SetNextItemWidth(-1.0f);
                 ImGui::SliderFloat("##ShSt", &s_shotFilters.saturation, 0.0f, 2.0f, tr(lang, "Saturation: %.2f", "Насиченість: %.2f", "饱和度: %.2f", "Sättigung: %.2f", "Saturation : %.2f", "Nasycenie: %.2f"));
+                ImGui::SetNextItemWidth(-1.0f);
+                ImGui::SliderFloat("##ShSharp", &s_shotFilters.sharpness, 0.0f, 1.0f, tr(lang, "Sharpness: %.2f", "Різкість: %.2f", "锐度: %.2f", "Schärfe: %.2f", "Netteté : %.2f", "Ostrość: %.2f"));
+                ImGui::SetNextItemWidth(-1.0f);
+                ImGui::SliderFloat("##ShVig", &s_shotFilters.vignette, 0.0f, 1.0f, tr(lang, "Vignette: %.2f", "Віньєтка: %.2f", "暗角: %.2f", "Vignette: %.2f", "Vignette : %.2f", "Winieta: %.2f"));
+                float fx_w = (tw - sh_gap * 2.0f) / 3.0f;
+                if (ImGui::Button(tr(lang, "Auto##ShFx", "Авто##ShFx", "自动##ShFx", "Auto##ShFx", "Auto##ShFx", "Auto##ShFx"), ImVec2(fx_w, 26.0f))) {
+                    s_shotFilters.brightness = 0.04f;
+                    s_shotFilters.contrast = 1.12f;
+                    s_shotFilters.saturation = 1.15f;
+                    s_shotFilters.sharpness = 0.35f;
+                    s_shotFilters.vignette = 0.0f;
+                    s_shotFilters.color_preset = 0;
+                }
+                ImGui::SameLine();
+                if (ImGui::Button(tr(lang, "Cinema##ShFx", "Кіно##ShFx", "电影##ShFx", "Kino##ShFx", "Ciné##ShFx", "Kino##ShFx"), ImVec2(fx_w, 26.0f))) {
+                    s_shotFilters.brightness = -0.02f;
+                    s_shotFilters.contrast = 1.24f;
+                    s_shotFilters.saturation = 1.08f;
+                    s_shotFilters.sharpness = 0.25f;
+                    s_shotFilters.vignette = 0.45f;
+                    s_shotFilters.color_preset = 2;
+                }
+                ImGui::SameLine();
+                if (ImGui::Button(tr(lang, "Reset##ShFx", "Скинути##ShFx", "重置##ShFx", "Reset##ShFx", "RAZ##ShFx", "Reset##ShFx"), ImVec2(fx_w, 26.0f))) {
+                    s_shotFilters.brightness = 0.0f;
+                    s_shotFilters.contrast = 1.0f;
+                    s_shotFilters.saturation = 1.0f;
+                    s_shotFilters.sharpness = 0.0f;
+                    s_shotFilters.vignette = 0.0f;
+                    s_shotFilters.color_preset = 0;
+                }
+                ImGui::TextDisabled(tr(lang, "Layers/Annotations: %d", "Анотацій: %d", "标注数: %d", "Ebenen: %d", "Annotations : %d", "Adnotacji: %d"), screenshot_get_annotation_count());
                 ImGui::SetNextItemWidth(-1.0f);
                 ImGui::SliderFloat("##ShSp", &s_shotFilters.sharpness, 0.0f, 1.0f, tr(lang, "Sharpness: %.2f", "Різкість: %.2f", "锐度: %.2f", "Schärfe: %.2f", "Netteté : %.2f", "Ostrość: %.2f"));
                 ImGui::SetNextItemWidth(-1.0f);
