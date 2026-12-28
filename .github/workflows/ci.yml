@@ -91,11 +91,31 @@ jobs:
           # 2. Portable Zip
           Compress-Archive -Path zig-out\bin\* -DestinationPath dist\lifescreen-windows-x64-portable.zip -Force
 
-          # 3. Build Inno Setup Installer
-          if (-not (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) {
+          # 3. Build Inno Setup Installer (keep only languages installed on runner)
+          $isccDir = "C:\Program Files (x86)\Inno Setup 6"
+          if (-not (Test-Path "$isccDir\ISCC.exe")) {
             choco install innosetup --no-progress -y
           }
-          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\lifescreen_setup.iss
+          $issPath = "installer\lifescreen_setup.iss"
+          $issLines = Get-Content $issPath
+          $filtered = foreach ($line in $issLines) {
+            if ($line -match 'MessagesFile:\s*"compiler:Languages\\([^"]+)"') {
+              $islFile = Join-Path "$isccDir\Languages" $Matches[1]
+              if (Test-Path $islFile) {
+                $line
+              } else {
+                Write-Host "Skipping unavailable Inno Setup language file: $($Matches[1])"
+              }
+            } else {
+              $line
+            }
+          }
+          $filtered | Set-Content $issPath -Encoding UTF8
+          & "$isccDir\ISCC.exe" $issPath
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup ISCC failed with exit code $LASTEXITCODE" }
+          if (-not (Test-Path "dist\lifescreen-windows-x64-installer.exe")) {
+            throw "Installer exe was not created: dist\lifescreen-windows-x64-installer.exe"
+          }
 
           # 4. Sign Installer with Publisher Certificate (Baneronetwo)
           powershell -ExecutionPolicy Bypass -File installer\sign_binaries.ps1 -FilePath dist\lifescreen-windows-x64-installer.exe
