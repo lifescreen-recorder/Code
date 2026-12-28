@@ -10,10 +10,11 @@ Package {
             "ls_visible_window_count",
             "ls_write_file_bytes",
             "ls_capture_screen_bmp",
+            "ls_run_gui_window",
         ]
         windows: Link {
-            c_sources: ["native/win_bridge.c"]
-            libs: ["user32", "gdi32"]
+            c_sources: ["native/win_bridge.c", "native/win_gui.c"]
+            libs: ["user32", "gdi32", "shell32"]
         }
     }
 }

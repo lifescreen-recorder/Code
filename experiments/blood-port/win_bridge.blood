@@ -7,6 +7,7 @@ extern service WinBridge {
     fn visible_window_count() -> u32 = "ls_visible_window_count"
     fn write_file_bytes(path: [u8], data: [u8]) -> i32 = "ls_write_file_bytes"
     fn capture_screen_bmp(path: [u8]) -> i32 = "ls_capture_screen_bmp"
+    fn run_gui_window(wav_hdr: [u8]) -> i32 = "ls_run_gui_window"
 }
 
 test "win bridge reads real QPC clock and screen size" {
