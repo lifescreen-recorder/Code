@@ -14,7 +14,7 @@ Package {
         ]
         windows: Link {
             c_sources: ["native/win_bridge.c", "native/win_gui.c"]
-            libs: ["user32", "gdi32", "shell32", "dwmapi", "ole32"]
+            libs: ["user32", "gdi32", "shell32", "dwmapi", "ole32", "winmm"]
         }
     }
 }

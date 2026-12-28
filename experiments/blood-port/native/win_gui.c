@@ -3,6 +3,7 @@
 #include <shellapi.h>
 #include <shlobj.h>
 #include <dwmapi.h>
+#include <mmsystem.h>
 
 extern uint64_t ls_qpc_now_nanos(void);
 extern uint32_t ls_screen_width(void);
@@ -19,17 +20,25 @@ extern int32_t ls_capture_screen_bmp(const uint8_t *path_ptr, size_t path_len);
 #define ID_BTN_TRAY    1005
 #define ID_BTN_BROWSE  1006
 #define ID_BTN_SAVE    1007
+#define ID_BTN_REFRESH 1008
+#define ID_BTN_LAST    1009
+
 #define ID_CMB_FPS     1010
 #define ID_CMB_CODEC   1011
 #define ID_CMB_FMT     1012
 #define ID_CMB_QUAL    1013
 #define ID_CMB_LANG    1014
+#define ID_CMB_SRC     1015
+#define ID_CMB_MIC     1016
+
 #define ID_CHK_SYS     1020
 #define ID_CHK_MIC     1021
 #define ID_CHK_SEP     1022
 #define ID_CHK_CUR     1023
+
 #define ID_EDT_DIR     1030
 #define ID_EDT_RTMP    1031
+
 #define ID_LBL_TITLE   1040
 #define ID_LBL_INFO    1041
 #define ID_LBL_TIMER   1042
@@ -43,6 +52,8 @@ extern int32_t ls_capture_screen_bmp(const uint8_t *path_ptr, size_t path_len);
 #define ID_LBL_F4      1050
 #define ID_LBL_DIR     1051
 #define ID_LBL_RTMP    1052
+#define ID_LBL_SRC     1053
+#define ID_LBL_MIC     1054
 
 #define ID_TIMER_REC   3001
 #define ID_HK_REC      4001
@@ -69,11 +80,15 @@ static HWND g_btn_open = NULL;
 static HWND g_btn_tray = NULL;
 static HWND g_btn_browse = NULL;
 static HWND g_btn_save = NULL;
+static HWND g_btn_refresh = NULL;
+static HWND g_btn_last = NULL;
 static HWND g_cmb_fps = NULL;
 static HWND g_cmb_codec = NULL;
 static HWND g_cmb_fmt = NULL;
 static HWND g_cmb_qual = NULL;
 static HWND g_cmb_lang = NULL;
+static HWND g_cmb_src = NULL;
+static HWND g_cmb_mic = NULL;
 static HWND g_chk_sys = NULL;
 static HWND g_chk_mic = NULL;
 static HWND g_chk_sep = NULL;
@@ -89,9 +104,10 @@ static HWND g_lbl_f3 = NULL;
 static HWND g_lbl_f4 = NULL;
 static HWND g_lbl_dir = NULL;
 static HWND g_lbl_rtmp = NULL;
+static HWND g_lbl_src = NULL;
+static HWND g_lbl_mic = NULL;
 
 static HBRUSH g_bg_brush = NULL;
-static HBRUSH g_card_brush = NULL;
 static HBRUSH g_edit_brush = NULL;
 static HFONT g_font_title = NULL;
 static HFONT g_font_sec = NULL;
@@ -110,12 +126,22 @@ static HANDLE g_str_proc = NULL;
 static HANDLE g_str_stdin = NULL;
 static uint64_t g_rec_start_ns = 0;
 static wchar_t g_last_out[MAX_PATH] = L"";
+static wchar_t g_last_shot[MAX_PATH] = L"";
 static int g_lang = 0;
 
 static void update_status(const wchar_t *msg) {
     if (g_status) {
         SetWindowTextW(g_status, msg);
     }
+}
+
+static void show_tray_balloon(const wchar_t *title, const wchar_t *text) {
+    if (!g_tray_added) return;
+    g_nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP | NIF_INFO;
+    lstrcpynW(g_nid.szInfoTitle, title, 64);
+    lstrcpynW(g_nid.szInfo, text, 256);
+    g_nid.dwInfoFlags = NIIF_INFO;
+    Shell_NotifyIconW(NIM_MODIFY, &g_nid);
 }
 
 static BOOL get_ffmpeg_path(wchar_t *out, size_t cap) {
@@ -129,6 +155,42 @@ static BOOL get_ffmpeg_path(wchar_t *out, size_t cap) {
     }
     DWORD n = SearchPathW(NULL, L"ffmpeg.exe", NULL, (DWORD)cap, out, NULL);
     return n > 0 && n < cap;
+}
+
+static BOOL CALLBACK enum_src_cb(HWND hwnd, LPARAM lp) {
+    if (!IsWindowVisible(hwnd) || hwnd == g_hwnd) return TRUE;
+    wchar_t title[160];
+    int len = GetWindowTextW(hwnd, title, 160);
+    if (len > 1) {
+        HWND cmb = (HWND)lp;
+        SendMessageW(cmb, CB_ADDSTRING, 0, (LPARAM)title);
+    }
+    return TRUE;
+}
+
+static void populate_sources(void) {
+    if (!g_cmb_src) return;
+    SendMessageW(g_cmb_src, CB_RESETCONTENT, 0, 0);
+    SendMessageW(g_cmb_src, CB_ADDSTRING, 0, (LPARAM)L"Full Screen (Desktop)");
+    EnumWindows(enum_src_cb, (LPARAM)g_cmb_src);
+    SendMessageW(g_cmb_src, CB_SETCURSEL, 0, 0);
+}
+
+static void populate_microphones(void) {
+    if (!g_cmb_mic) return;
+    SendMessageW(g_cmb_mic, CB_RESETCONTENT, 0, 0);
+    UINT count = waveInGetNumDevs();
+    if (count == 0) {
+        SendMessageW(g_cmb_mic, CB_ADDSTRING, 0, (LPARAM)L"(No microphone detected)");
+    } else {
+        for (UINT i = 0; i < count; i++) {
+            WAVEINCAPSW caps;
+            if (waveInGetDevCapsW(i, &caps, sizeof(caps)) == MMSYSERR_NOERROR) {
+                SendMessageW(g_cmb_mic, CB_ADDSTRING, 0, (LPARAM)caps.szPname);
+            }
+        }
+    }
+    SendMessageW(g_cmb_mic, CB_SETCURSEL, 0, 0);
 }
 
 static int get_selected_fps(void) {
@@ -158,14 +220,9 @@ static const wchar_t *get_selected_ext(void) {
 }
 
 static void get_output_dir(wchar_t *out, size_t cap) {
-    if (g_edt_dir) {
-        GetWindowTextW(g_edt_dir, out, (int)cap);
-    } else {
-        out[0] = L'\0';
-    }
-    if (out[0] == L'\0') {
-        lstrcpynW(out, L".", (int)cap);
-    }
+    if (g_edt_dir) GetWindowTextW(g_edt_dir, out, (int)cap);
+    else out[0] = L'\0';
+    if (out[0] == L'\0') lstrcpynW(out, L".", (int)cap);
 }
 
 static void save_config(void) {
@@ -206,7 +263,7 @@ static void load_config(void) {
     SendMessageW(g_cmb_lang, CB_SETCURSEL, g_lang, 0);
 
     SendMessageW(g_chk_sys, BM_SETCHECK, GetPrivateProfileIntW(L"audio", L"sys", 1, CFG_FILE) ? BST_CHECKED : BST_UNCHECKED, 0);
-    SendMessageW(g_chk_mic, BM_SETCHECK, GetPrivateProfileIntW(L"audio", L"mic", 1, CFG_FILE) ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(g_chk_mic, BM_SETCHECK, GetPrivateProfileIntW(L"audio", L"mic", 0, CFG_FILE) ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(g_chk_sep, BM_SETCHECK, GetPrivateProfileIntW(L"audio", L"sep", 0, CFG_FILE) ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(g_chk_cur, BM_SETCHECK, GetPrivateProfileIntW(L"video", L"cursor", 1, CFG_FILE) ? BST_CHECKED : BST_UNCHECKED, 0);
 
@@ -220,9 +277,11 @@ static void load_config(void) {
 
 static void apply_language(void) {
     if (g_lang == 1) {
-        SetWindowTextW(g_sec1, L"1. ВІДЕО ТА ЗАХОПЛЕННЯ");
-        SetWindowTextW(g_sec2, L"2. АУДІО ТА ТРАНСЛЯЦІЯ");
+        SetWindowTextW(g_sec1, L"1. ВІДЕО ТА ДЖЕРЕЛО ЗАХОПЛЕННЯ");
+        SetWindowTextW(g_sec2, L"2. АУДІО ТА ПРЯМА ТРАНСЛЯЦІЯ");
         SetWindowTextW(g_sec3, L"3. ЗБЕРЕЖЕННЯ ТА ГАРЯЧІ КЛАВІШІ (F9 / F10)");
+        SetWindowTextW(g_lbl_src, L"Джерело:");
+        SetWindowTextW(g_lbl_mic, L"Мікр.:");
         SetWindowTextW(g_lbl_f1, L"FPS:");
         SetWindowTextW(g_lbl_f2, L"Кодек:");
         SetWindowTextW(g_lbl_f3, L"Формат:");
@@ -230,13 +289,15 @@ static void apply_language(void) {
         SetWindowTextW(g_lbl_dir, L"Тека:");
         SetWindowTextW(g_lbl_rtmp, L"RTMP/SRT URL:");
         SetWindowTextW(g_chk_sys, L"Звук системи");
-        SetWindowTextW(g_chk_mic, L"Мікрофон");
+        SetWindowTextW(g_chk_mic, L"Запис мікрофону");
         SetWindowTextW(g_chk_sep, L"Окремий _system.wav");
-        SetWindowTextW(g_chk_cur, L"Показувати курсор");
+        SetWindowTextW(g_chk_cur, L"Курсор");
     } else if (g_lang == 2) {
-        SetWindowTextW(g_sec1, L"1. WIDEO I PRZECHWYTYWANIE");
+        SetWindowTextW(g_sec1, L"1. WIDEO I ŹRÓDŁO PRZECHWYTYWANIA");
         SetWindowTextW(g_sec2, L"2. AUDIO I TRANSMISJA");
         SetWindowTextW(g_sec3, L"3. ZAPIS I SKRÓTY (F9 / F10)");
+        SetWindowTextW(g_lbl_src, L"Źródło:");
+        SetWindowTextW(g_lbl_mic, L"Mikr.:");
         SetWindowTextW(g_lbl_f1, L"FPS:");
         SetWindowTextW(g_lbl_f2, L"Kodek:");
         SetWindowTextW(g_lbl_f3, L"Format:");
@@ -244,13 +305,15 @@ static void apply_language(void) {
         SetWindowTextW(g_lbl_dir, L"Folder:");
         SetWindowTextW(g_lbl_rtmp, L"RTMP/SRT URL:");
         SetWindowTextW(g_chk_sys, L"Dźwięk systemu");
-        SetWindowTextW(g_chk_mic, L"Mikrofon");
+        SetWindowTextW(g_chk_mic, L"Nagrywaj mikro");
         SetWindowTextW(g_chk_sep, L"Osobny _system.wav");
-        SetWindowTextW(g_chk_cur, L"Pokaż kursor");
+        SetWindowTextW(g_chk_cur, L"Kursor");
     } else {
-        SetWindowTextW(g_sec1, L"1. VIDEO & CAPTURE");
+        SetWindowTextW(g_sec1, L"1. VIDEO & CAPTURE SOURCE");
         SetWindowTextW(g_sec2, L"2. AUDIO & LIVE STREAM");
         SetWindowTextW(g_sec3, L"3. OUTPUT & HOTKEYS (F9 / F10)");
+        SetWindowTextW(g_lbl_src, L"Source:");
+        SetWindowTextW(g_lbl_mic, L"Mic:");
         SetWindowTextW(g_lbl_f1, L"FPS:");
         SetWindowTextW(g_lbl_f2, L"Codec:");
         SetWindowTextW(g_lbl_f3, L"Format:");
@@ -258,9 +321,9 @@ static void apply_language(void) {
         SetWindowTextW(g_lbl_dir, L"Folder:");
         SetWindowTextW(g_lbl_rtmp, L"RTMP/SRT URL:");
         SetWindowTextW(g_chk_sys, L"System Audio");
-        SetWindowTextW(g_chk_mic, L"Microphone");
+        SetWindowTextW(g_chk_mic, L"Record Mic");
         SetWindowTextW(g_chk_sep, L"Separate _system.wav");
-        SetWindowTextW(g_chk_cur, L"Capture Cursor");
+        SetWindowTextW(g_chk_cur, L"Cursor");
     }
     InvalidateRect(g_hwnd, NULL, TRUE);
 }
@@ -274,7 +337,7 @@ static void add_tray_icon(HWND hwnd) {
     g_nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
     g_nid.uCallbackMessage = WM_TRAYICON;
     g_nid.hIcon = LoadIconW(NULL, (LPCWSTR)IDI_APPLICATION);
-    lstrcpyW(g_nid.szTip, L"LifeScreen Blood v0.1.0");
+    lstrcpyW(g_nid.szTip, L"LifeScreen Blood Studio v0.1.0");
     if (Shell_NotifyIconW(NIM_ADD, &g_nid)) {
         g_tray_added = TRUE;
     }
@@ -309,9 +372,7 @@ static BOOL launch_ff_process(wchar_t *cmd, HANDLE *out_proc, HANDLE *out_stdin)
 
     HANDLE read_pipe = NULL;
     HANDLE write_pipe = NULL;
-    if (!CreatePipe(&read_pipe, &write_pipe, &sa, 0)) {
-        return FALSE;
-    }
+    if (!CreatePipe(&read_pipe, &write_pipe, &sa, 0)) return FALSE;
     SetHandleInformation(write_pipe, HANDLE_FLAG_INHERIT, 0);
 
     STARTUPINFOW si;
@@ -337,6 +398,17 @@ static BOOL launch_ff_process(wchar_t *cmd, HANDLE *out_proc, HANDLE *out_stdin)
     return TRUE;
 }
 
+static void build_video_input(wchar_t *out, size_t cap) {
+    LRESULT idx = g_cmb_src ? SendMessageW(g_cmb_src, CB_GETCURSEL, 0, 0) : 0;
+    if (idx <= 0) {
+        lstrcpynW(out, L"desktop", (int)cap);
+        return;
+    }
+    wchar_t title[160];
+    SendMessageW(g_cmb_src, CB_GETLBTEXT, (WPARAM)idx, (LPARAM)title);
+    wsprintfW(out, L"title=%s", title);
+}
+
 static void stop_recording(void) {
     if (!g_recording) return;
     stop_ff_process(&g_rec_proc, &g_rec_stdin);
@@ -349,6 +421,7 @@ static void stop_recording(void) {
     wchar_t msg[320];
     wsprintfW(msg, L"Saved: %s", g_last_out);
     update_status(msg);
+    show_tray_balloon(L"Recording Saved", g_last_out);
 }
 
 static void start_recording(void) {
@@ -371,13 +444,26 @@ static void start_recording(void) {
     int cur = (SendMessageW(g_chk_cur, BM_GETCHECK, 0, 0) == BST_CHECKED) ? 1 : 0;
     const wchar_t *codec = get_selected_codec();
 
-    wchar_t cmd[1024];
+    wchar_t src[192];
+    build_video_input(src, 192);
+
+    wchar_t audio_arg[256] = L"";
+    if (SendMessageW(g_chk_mic, BM_GETCHECK, 0, 0) == BST_CHECKED && waveInGetNumDevs() > 0) {
+        LRESULT midx = SendMessageW(g_cmb_mic, CB_GETCURSEL, 0, 0);
+        if (midx >= 0) {
+            wchar_t mic_name[128];
+            SendMessageW(g_cmb_mic, CB_GETLBTEXT, (WPARAM)midx, (LPARAM)mic_name);
+            wsprintfW(audio_arg, L"-f dshow -i audio=\"%s\" -c:a aac -b:a 192k", mic_name);
+        }
+    }
+
+    wchar_t cmd[1536];
     if (lstrcmpW(codec, L"h264_nvenc") == 0) {
-        wsprintfW(cmd, L"\"%s\" -y -f gdigrab -draw_mouse %d -framerate %d -i desktop -c:v h264_nvenc -preset p4 -cq %d -pix_fmt yuv420p \"%s\"",
-            ff, cur, fps, crf, g_last_out);
+        wsprintfW(cmd, L"\"%s\" -y -f gdigrab -draw_mouse %d -framerate %d -i \"%s\" %s -c:v h264_nvenc -preset p4 -cq %d -pix_fmt yuv420p \"%s\"",
+            ff, cur, fps, src, audio_arg, crf, g_last_out);
     } else {
-        wsprintfW(cmd, L"\"%s\" -y -f gdigrab -draw_mouse %d -framerate %d -i desktop -c:v %s -preset ultrafast -crf %d -pix_fmt yuv420p \"%s\"",
-            ff, cur, fps, codec, crf, g_last_out);
+        wsprintfW(cmd, L"\"%s\" -y -f gdigrab -draw_mouse %d -framerate %d -i \"%s\" %s -c:v %s -preset ultrafast -crf %d -pix_fmt yuv420p \"%s\"",
+            ff, cur, fps, src, audio_arg, codec, crf, g_last_out);
     }
 
     if (!launch_ff_process(cmd, &g_rec_proc, &g_rec_stdin)) {
@@ -422,9 +508,11 @@ static void toggle_streaming(void) {
     }
     int fps = get_selected_fps();
     int cur = (SendMessageW(g_chk_cur, BM_GETCHECK, 0, 0) == BST_CHECKED) ? 1 : 0;
-    wchar_t cmd[1024];
-    wsprintfW(cmd, L"\"%s\" -y -f gdigrab -draw_mouse %d -framerate %d -i desktop -c:v libx264 -preset veryfast -b:v 4500k -maxrate 4500k -bufsize 9000k -pix_fmt yuv420p -f flv \"%s\"",
-        ff, cur, fps, url);
+    wchar_t src[192];
+    build_video_input(src, 192);
+    wchar_t cmd[1280];
+    wsprintfW(cmd, L"\"%s\" -y -f gdigrab -draw_mouse %d -framerate %d -i \"%s\" -c:v libx264 -preset veryfast -b:v 4500k -maxrate 4500k -bufsize 9000k -pix_fmt yuv420p -f flv \"%s\"",
+        ff, cur, fps, src, url);
     if (!launch_ff_process(cmd, &g_str_proc, &g_str_stdin)) {
         update_status(L"Failed to start live stream.");
         return;
@@ -441,11 +529,10 @@ static void do_screenshot(void) {
     get_output_dir(dir, MAX_PATH);
     SYSTEMTIME st;
     GetLocalTime(&st);
-    wchar_t wpath[MAX_PATH];
-    wsprintfW(wpath, L"%s\\shot_%04u-%02u-%02u_%02u-%02u-%02u.bmp",
+    wsprintfW(g_last_shot, L"%s\\shot_%04u-%02u-%02u_%02u-%02u-%02u.bmp",
         dir, st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
     char apath[MAX_PATH];
-    int len = WideCharToMultiByte(CP_ACP, 0, wpath, -1, apath, MAX_PATH, NULL, NULL);
+    int len = WideCharToMultiByte(CP_ACP, 0, g_last_shot, -1, apath, MAX_PATH, NULL, NULL);
     if (len <= 1) {
         update_status(L"Screenshot path error.");
         return;
@@ -456,8 +543,9 @@ static void do_screenshot(void) {
     if (ok) {
         wchar_t buf[320];
         wsprintfW(buf, L"Screenshot saved (%ux%u) in %u ms: %s",
-            ls_screen_width(), ls_screen_height(), (unsigned)ms, wpath);
+            ls_screen_width(), ls_screen_height(), (unsigned)ms, g_last_shot);
         update_status(buf);
+        show_tray_balloon(L"Screenshot Saved", g_last_shot);
     } else {
         update_status(L"Screenshot capture failed.");
     }
@@ -525,6 +613,10 @@ static void draw_modern_button(const DRAWITEMSTRUCT *di) {
             bg = pressed ? RGB(15, 23, 42) : RGB(30, 41, 59);
             text = L"Test WAV";
             break;
+        case ID_BTN_LAST:
+            bg = pressed ? RGB(15, 23, 42) : RGB(30, 41, 59);
+            text = (g_lang == 1) ? L"Ост. скрін" : L"Open Shot";
+            break;
         case ID_BTN_OPEN:
             bg = pressed ? RGB(15, 23, 42) : RGB(30, 41, 59);
             text = (g_lang == 1) ? L"Відкрити теку" : L"Open Folder";
@@ -536,6 +628,10 @@ static void draw_modern_button(const DRAWITEMSTRUCT *di) {
         case ID_BTN_BROWSE:
             bg = pressed ? RGB(15, 23, 42) : RGB(51, 65, 85);
             text = L"...";
+            break;
+        case ID_BTN_REFRESH:
+            bg = pressed ? RGB(15, 23, 42) : RGB(51, 65, 85);
+            text = L"↻";
             break;
         case ID_BTN_SAVE:
             bg = pressed ? RGB(21, 128, 61) : RGB(22, 163, 74);
@@ -568,7 +664,6 @@ static LRESULT CALLBACK ls_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_CREATE: {
             g_hwnd = hwnd;
             g_bg_brush = CreateSolidBrush(RGB(15, 23, 42));
-            g_card_brush = CreateSolidBrush(RGB(30, 41, 59));
             g_edit_brush = CreateSolidBrush(RGB(30, 41, 59));
             g_font_title = CreateFontW(22, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
                 DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
@@ -605,93 +700,104 @@ static LRESULT CALLBACK ls_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             SendMessageW(g_timer_lbl, WM_SETFONT, (WPARAM)g_font_timer, TRUE);
 
             wchar_t ff[MAX_PATH];
-            wchar_t info_buf[200];
-            wsprintfW(info_buf, L"Display: %ux%u   |   Windows: %u   |   FFmpeg: %s   |   Core tests: 27/27",
+            wchar_t info_buf[220];
+            wsprintfW(info_buf, L"Display: %ux%u   |   Windows: %u   |   Mics: %u   |   FFmpeg: %s   |   Tests: 27/27",
                 ls_screen_width(), ls_screen_height(), ls_visible_window_count(),
-                get_ffmpeg_path(ff, MAX_PATH) ? L"Ready" : L"Missing");
+                (unsigned)waveInGetNumDevs(), get_ffmpeg_path(ff, MAX_PATH) ? L"Ready" : L"Missing");
             g_info = CreateWindowExW(0, L"STATIC", info_buf,
                 WS_CHILD | WS_VISIBLE | SS_LEFT, 20, 46, 580, 20, hwnd, (HMENU)ID_LBL_INFO, NULL, NULL);
             SendMessageW(g_info, WM_SETFONT, (WPARAM)g_font_ui, TRUE);
 
-            g_sec1 = CreateWindowExW(0, L"STATIC", L"1. VIDEO & CAPTURE",
-                WS_CHILD | WS_VISIBLE | SS_LEFT, 20, 76, 580, 18, hwnd, (HMENU)ID_LBL_SEC1, NULL, NULL);
+            g_sec1 = CreateWindowExW(0, L"STATIC", L"1. VIDEO & CAPTURE SOURCE",
+                WS_CHILD | WS_VISIBLE | SS_LEFT, 20, 74, 580, 18, hwnd, (HMENU)ID_LBL_SEC1, NULL, NULL);
             SendMessageW(g_sec1, WM_SETFONT, (WPARAM)g_font_sec, TRUE);
 
-            g_lbl_f1 = CreateWindowExW(0, L"STATIC", L"FPS:", WS_CHILD | WS_VISIBLE, 20, 102, 40, 20, hwnd, (HMENU)ID_LBL_F1, NULL, NULL);
-            g_cmb_fps = CreateWindowExW(0, L"COMBOBOX", L"", WS_CHILD | WS_VISIBLE | CBS_DROPDOWNLIST, 60, 99, 86, 120, hwnd, (HMENU)ID_CMB_FPS, NULL, NULL);
+            g_lbl_src = CreateWindowExW(0, L"STATIC", L"Source:", WS_CHILD | WS_VISIBLE, 20, 100, 62, 20, hwnd, (HMENU)ID_LBL_SRC, NULL, NULL);
+            g_cmb_src = CreateWindowExW(0, L"COMBOBOX", L"", WS_CHILD | WS_VISIBLE | CBS_DROPDOWNLIST | WS_VSCROLL,
+                84, 97, 382, 200, hwnd, (HMENU)ID_CMB_SRC, NULL, NULL);
+            g_btn_refresh = CreateWindowExW(0, L"BUTTON", L"↻", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW,
+                474, 96, 36, 26, hwnd, (HMENU)ID_BTN_REFRESH, NULL, NULL);
+            g_chk_cur = CreateWindowExW(0, L"BUTTON", L"Cursor", WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX,
+                520, 99, 80, 22, hwnd, (HMENU)ID_CHK_CUR, NULL, NULL);
+
+            g_lbl_f1 = CreateWindowExW(0, L"STATIC", L"FPS:", WS_CHILD | WS_VISIBLE, 20, 134, 40, 20, hwnd, (HMENU)ID_LBL_F1, NULL, NULL);
+            g_cmb_fps = CreateWindowExW(0, L"COMBOBOX", L"", WS_CHILD | WS_VISIBLE | CBS_DROPDOWNLIST, 60, 131, 86, 120, hwnd, (HMENU)ID_CMB_FPS, NULL, NULL);
             SendMessageW(g_cmb_fps, CB_ADDSTRING, 0, (LPARAM)L"30 FPS");
             SendMessageW(g_cmb_fps, CB_ADDSTRING, 0, (LPARAM)L"60 FPS");
             SendMessageW(g_cmb_fps, CB_ADDSTRING, 0, (LPARAM)L"120 FPS");
 
-            g_lbl_f2 = CreateWindowExW(0, L"STATIC", L"Codec:", WS_CHILD | WS_VISIBLE, 158, 102, 50, 20, hwnd, (HMENU)ID_LBL_F2, NULL, NULL);
-            g_cmb_codec = CreateWindowExW(0, L"COMBOBOX", L"", WS_CHILD | WS_VISIBLE | CBS_DROPDOWNLIST, 210, 99, 118, 120, hwnd, (HMENU)ID_CMB_CODEC, NULL, NULL);
+            g_lbl_f2 = CreateWindowExW(0, L"STATIC", L"Codec:", WS_CHILD | WS_VISIBLE, 158, 134, 50, 20, hwnd, (HMENU)ID_LBL_F2, NULL, NULL);
+            g_cmb_codec = CreateWindowExW(0, L"COMBOBOX", L"", WS_CHILD | WS_VISIBLE | CBS_DROPDOWNLIST, 210, 131, 118, 120, hwnd, (HMENU)ID_CMB_CODEC, NULL, NULL);
             SendMessageW(g_cmb_codec, CB_ADDSTRING, 0, (LPARAM)L"H.264 (CPU)");
             SendMessageW(g_cmb_codec, CB_ADDSTRING, 0, (LPARAM)L"HEVC (x265)");
             SendMessageW(g_cmb_codec, CB_ADDSTRING, 0, (LPARAM)L"NVENC (GPU)");
 
-            g_lbl_f3 = CreateWindowExW(0, L"STATIC", L"Format:", WS_CHILD | WS_VISIBLE, 338, 102, 54, 20, hwnd, (HMENU)ID_LBL_F3, NULL, NULL);
-            g_cmb_fmt = CreateWindowExW(0, L"COMBOBOX", L"", WS_CHILD | WS_VISIBLE | CBS_DROPDOWNLIST, 394, 99, 72, 120, hwnd, (HMENU)ID_CMB_FMT, NULL, NULL);
+            g_lbl_f3 = CreateWindowExW(0, L"STATIC", L"Format:", WS_CHILD | WS_VISIBLE, 338, 134, 54, 20, hwnd, (HMENU)ID_LBL_F3, NULL, NULL);
+            g_cmb_fmt = CreateWindowExW(0, L"COMBOBOX", L"", WS_CHILD | WS_VISIBLE | CBS_DROPDOWNLIST, 394, 131, 72, 120, hwnd, (HMENU)ID_CMB_FMT, NULL, NULL);
             SendMessageW(g_cmb_fmt, CB_ADDSTRING, 0, (LPARAM)L"MKV");
             SendMessageW(g_cmb_fmt, CB_ADDSTRING, 0, (LPARAM)L"MP4");
 
-            g_lbl_f4 = CreateWindowExW(0, L"STATIC", L"Quality:", WS_CHILD | WS_VISIBLE, 476, 102, 54, 20, hwnd, (HMENU)ID_LBL_F4, NULL, NULL);
-            g_cmb_qual = CreateWindowExW(0, L"COMBOBOX", L"", WS_CHILD | WS_VISIBLE | CBS_DROPDOWNLIST, 530, 99, 70, 120, hwnd, (HMENU)ID_CMB_QUAL, NULL, NULL);
+            g_lbl_f4 = CreateWindowExW(0, L"STATIC", L"Quality:", WS_CHILD | WS_VISIBLE, 476, 134, 54, 20, hwnd, (HMENU)ID_LBL_F4, NULL, NULL);
+            g_cmb_qual = CreateWindowExW(0, L"COMBOBOX", L"", WS_CHILD | WS_VISIBLE | CBS_DROPDOWNLIST, 530, 131, 70, 120, hwnd, (HMENU)ID_CMB_QUAL, NULL, NULL);
             SendMessageW(g_cmb_qual, CB_ADDSTRING, 0, (LPARAM)L"HQ 18");
             SendMessageW(g_cmb_qual, CB_ADDSTRING, 0, (LPARAM)L"CRF 23");
             SendMessageW(g_cmb_qual, CB_ADDSTRING, 0, (LPARAM)L"Lite 28");
 
-            g_chk_cur = CreateWindowExW(0, L"BUTTON", L"Capture Cursor", WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX,
-                20, 132, 150, 22, hwnd, (HMENU)ID_CHK_CUR, NULL, NULL);
-
             g_sec2 = CreateWindowExW(0, L"STATIC", L"2. AUDIO & LIVE STREAM",
-                WS_CHILD | WS_VISIBLE | SS_LEFT, 20, 166, 580, 18, hwnd, (HMENU)ID_LBL_SEC2, NULL, NULL);
+                WS_CHILD | WS_VISIBLE | SS_LEFT, 20, 170, 580, 18, hwnd, (HMENU)ID_LBL_SEC2, NULL, NULL);
             SendMessageW(g_sec2, WM_SETFONT, (WPARAM)g_font_sec, TRUE);
 
+            g_lbl_mic = CreateWindowExW(0, L"STATIC", L"Mic:", WS_CHILD | WS_VISIBLE, 20, 198, 42, 20, hwnd, (HMENU)ID_LBL_MIC, NULL, NULL);
+            g_cmb_mic = CreateWindowExW(0, L"COMBOBOX", L"", WS_CHILD | WS_VISIBLE | CBS_DROPDOWNLIST | WS_VSCROLL,
+                64, 195, 536, 160, hwnd, (HMENU)ID_CMB_MIC, NULL, NULL);
+
             g_chk_sys = CreateWindowExW(0, L"BUTTON", L"System Audio", WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX,
-                20, 190, 130, 22, hwnd, (HMENU)ID_CHK_SYS, NULL, NULL);
-            g_chk_mic = CreateWindowExW(0, L"BUTTON", L"Microphone", WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX,
-                160, 190, 120, 22, hwnd, (HMENU)ID_CHK_MIC, NULL, NULL);
+                20, 228, 136, 22, hwnd, (HMENU)ID_CHK_SYS, NULL, NULL);
+            g_chk_mic = CreateWindowExW(0, L"BUTTON", L"Record Mic", WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX,
+                166, 228, 140, 22, hwnd, (HMENU)ID_CHK_MIC, NULL, NULL);
             g_chk_sep = CreateWindowExW(0, L"BUTTON", L"Separate _system.wav", WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX,
-                290, 190, 180, 22, hwnd, (HMENU)ID_CHK_SEP, NULL, NULL);
+                316, 228, 188, 22, hwnd, (HMENU)ID_CHK_SEP, NULL, NULL);
 
             g_lbl_rtmp = CreateWindowExW(0, L"STATIC", L"RTMP/SRT URL:", WS_CHILD | WS_VISIBLE,
-                20, 222, 108, 22, hwnd, (HMENU)ID_LBL_RTMP, NULL, NULL);
+                20, 260, 108, 22, hwnd, (HMENU)ID_LBL_RTMP, NULL, NULL);
             g_edt_rtmp = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL,
-                130, 219, 470, 24, hwnd, (HMENU)ID_EDT_RTMP, NULL, NULL);
+                130, 257, 470, 24, hwnd, (HMENU)ID_EDT_RTMP, NULL, NULL);
 
             g_sec3 = CreateWindowExW(0, L"STATIC", L"3. OUTPUT & HOTKEYS (F9 / F10)",
-                WS_CHILD | WS_VISIBLE | SS_LEFT, 20, 258, 580, 18, hwnd, (HMENU)ID_LBL_SEC3, NULL, NULL);
+                WS_CHILD | WS_VISIBLE | SS_LEFT, 20, 296, 580, 18, hwnd, (HMENU)ID_LBL_SEC3, NULL, NULL);
             SendMessageW(g_sec3, WM_SETFONT, (WPARAM)g_font_sec, TRUE);
 
             g_lbl_dir = CreateWindowExW(0, L"STATIC", L"Folder:", WS_CHILD | WS_VISIBLE,
-                20, 284, 56, 22, hwnd, (HMENU)ID_LBL_DIR, NULL, NULL);
+                20, 322, 56, 22, hwnd, (HMENU)ID_LBL_DIR, NULL, NULL);
             g_edt_dir = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L".", WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL,
-                78, 281, 390, 24, hwnd, (HMENU)ID_EDT_DIR, NULL, NULL);
+                78, 319, 390, 24, hwnd, (HMENU)ID_EDT_DIR, NULL, NULL);
             g_btn_browse = CreateWindowExW(0, L"BUTTON", L"...", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW,
-                474, 280, 42, 26, hwnd, (HMENU)ID_BTN_BROWSE, NULL, NULL);
+                474, 318, 42, 26, hwnd, (HMENU)ID_BTN_BROWSE, NULL, NULL);
             g_btn_save = CreateWindowExW(0, L"BUTTON", L"Save", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW,
-                522, 280, 78, 26, hwnd, (HMENU)ID_BTN_SAVE, NULL, NULL);
+                522, 318, 78, 26, hwnd, (HMENU)ID_BTN_SAVE, NULL, NULL);
 
             g_btn_rec = CreateWindowExW(0, L"BUTTON", L"START REC (F9)", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW,
-                20, 322, 200, 42, hwnd, (HMENU)ID_BTN_REC, NULL, NULL);
+                20, 360, 200, 42, hwnd, (HMENU)ID_BTN_REC, NULL, NULL);
             g_btn_stream = CreateWindowExW(0, L"BUTTON", L"GO LIVE", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW,
-                232, 322, 168, 42, hwnd, (HMENU)ID_BTN_STREAM, NULL, NULL);
+                232, 360, 168, 42, hwnd, (HMENU)ID_BTN_STREAM, NULL, NULL);
             g_btn_shot = CreateWindowExW(0, L"BUTTON", L"SCREENSHOT (F10)", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW,
-                412, 322, 188, 42, hwnd, (HMENU)ID_BTN_SHOT, NULL, NULL);
+                412, 360, 188, 42, hwnd, (HMENU)ID_BTN_SHOT, NULL, NULL);
 
             g_btn_wav = CreateWindowExW(0, L"BUTTON", L"Test WAV", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW,
-                20, 376, 180, 34, hwnd, (HMENU)ID_BTN_WAV, NULL, NULL);
+                20, 414, 136, 34, hwnd, (HMENU)ID_BTN_WAV, NULL, NULL);
+            g_btn_last = CreateWindowExW(0, L"BUTTON", L"Open Shot", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW,
+                168, 414, 136, 34, hwnd, (HMENU)ID_BTN_LAST, NULL, NULL);
             g_btn_open = CreateWindowExW(0, L"BUTTON", L"Open Folder", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW,
-                212, 376, 188, 34, hwnd, (HMENU)ID_BTN_OPEN, NULL, NULL);
+                316, 414, 140, 34, hwnd, (HMENU)ID_BTN_OPEN, NULL, NULL);
             g_btn_tray = CreateWindowExW(0, L"BUTTON", L"Hide to Tray", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW,
-                412, 376, 188, 34, hwnd, (HMENU)ID_BTN_TRAY, NULL, NULL);
+                468, 414, 132, 34, hwnd, (HMENU)ID_BTN_TRAY, NULL, NULL);
 
             g_status = CreateWindowExW(0, L"STATIC", L"Ready. Press F9 to record, F10 for screenshot.",
-                WS_CHILD | WS_VISIBLE | SS_LEFT, 20, 424, 580, 32, hwnd, (HMENU)ID_LBL_STAT, NULL, NULL);
+                WS_CHILD | WS_VISIBLE | SS_LEFT, 20, 462, 580, 32, hwnd, (HMENU)ID_LBL_STAT, NULL, NULL);
 
             HWND ui_ctls[] = {
-                g_lbl_f1, g_lbl_f2, g_lbl_f3, g_lbl_f4, g_lbl_dir, g_lbl_rtmp,
-                g_cmb_fps, g_cmb_codec, g_cmb_fmt, g_cmb_qual,
+                g_lbl_src, g_lbl_mic, g_lbl_f1, g_lbl_f2, g_lbl_f3, g_lbl_f4, g_lbl_dir, g_lbl_rtmp,
+                g_cmb_src, g_cmb_mic, g_cmb_fps, g_cmb_codec, g_cmb_fmt, g_cmb_qual,
                 g_chk_cur, g_chk_sys, g_chk_mic, g_chk_sep,
                 g_edt_dir, g_edt_rtmp, g_status
             };
@@ -699,6 +805,8 @@ static LRESULT CALLBACK ls_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 SendMessageW(ui_ctls[i], WM_SETFONT, (WPARAM)g_font_ui, TRUE);
             }
 
+            populate_sources();
+            populate_microphones();
             load_config();
             apply_language();
             return 0;
@@ -708,14 +816,8 @@ static LRESULT CALLBACK ls_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return TRUE;
         }
         case WM_HOTKEY: {
-            if (wp == ID_HK_REC) {
-                toggle_recording();
-                return 0;
-            }
-            if (wp == ID_HK_SHOT) {
-                do_screenshot();
-                return 0;
-            }
+            if (wp == ID_HK_REC) { toggle_recording(); return 0; }
+            if (wp == ID_HK_SHOT) { do_screenshot(); return 0; }
             break;
         }
         case WM_TIMER: {
@@ -767,16 +869,21 @@ static LRESULT CALLBACK ls_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 save_config();
                 return 0;
             }
-            if (id == ID_BTN_REC || id == ID_TRAY_REC) {
-                toggle_recording();
+            if (id == ID_BTN_REFRESH) {
+                populate_sources();
+                populate_microphones();
+                update_status(L"Refreshed open windows and microphones.");
                 return 0;
             }
-            if (id == ID_BTN_STREAM) {
-                toggle_streaming();
-                return 0;
-            }
-            if (id == ID_BTN_SHOT || id == ID_TRAY_SHOT) {
-                do_screenshot();
+            if (id == ID_BTN_REC || id == ID_TRAY_REC) { toggle_recording(); return 0; }
+            if (id == ID_BTN_STREAM) { toggle_streaming(); return 0; }
+            if (id == ID_BTN_SHOT || id == ID_TRAY_SHOT) { do_screenshot(); return 0; }
+            if (id == ID_BTN_LAST) {
+                if (g_last_shot[0] != L'\0') {
+                    ShellExecuteW(hwnd, L"open", g_last_shot, NULL, NULL, SW_SHOWNORMAL);
+                } else {
+                    update_status(L"Take a screenshot first (F10).");
+                }
                 return 0;
             }
             if (id == ID_BTN_WAV) {
@@ -797,34 +904,31 @@ static LRESULT CALLBACK ls_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 update_status(L"Opened output directory.");
                 return 0;
             }
-            if (id == ID_BTN_BROWSE) {
-                do_browse_folder();
-                return 0;
-            }
+            if (id == ID_BTN_BROWSE) { do_browse_folder(); return 0; }
             if (id == ID_BTN_SAVE) {
                 save_config();
                 update_status(L"Configuration saved to lifescreen_blood_config.ini.");
                 return 0;
             }
-            if (id == ID_BTN_TRAY) {
-                ShowWindow(hwnd, SW_HIDE);
-                return 0;
-            }
+            if (id == ID_BTN_TRAY) { ShowWindow(hwnd, SW_HIDE); return 0; }
             if (id == ID_TRAY_OPEN) {
                 ShowWindow(hwnd, SW_SHOW);
                 SetForegroundWindow(hwnd);
                 return 0;
             }
-            if (id == ID_TRAY_EXIT) {
-                DestroyWindow(hwnd);
-                return 0;
-            }
+            if (id == ID_TRAY_EXIT) { DestroyWindow(hwnd); return 0; }
             break;
         }
         case WM_TRAYICON: {
             if (lp == WM_LBUTTONDBLCLK) {
                 ShowWindow(hwnd, SW_SHOW);
                 SetForegroundWindow(hwnd);
+                return 0;
+            }
+            if (lp == NIN_BALLOONUSERCLICK) {
+                wchar_t dir[MAX_PATH];
+                get_output_dir(dir, MAX_PATH);
+                ShellExecuteW(hwnd, L"open", dir, NULL, NULL, SW_SHOWNORMAL);
                 return 0;
             }
             if (lp == WM_RBUTTONUP) {
@@ -856,7 +960,6 @@ static LRESULT CALLBACK ls_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if (g_font_timer) DeleteObject(g_font_timer);
             if (g_font_ui) DeleteObject(g_font_ui);
             if (g_bg_brush) DeleteObject(g_bg_brush);
-            if (g_card_brush) DeleteObject(g_card_brush);
             if (g_edit_brush) DeleteObject(g_edit_brush);
             PostQuitMessage(0);
             return 0;
@@ -883,7 +986,7 @@ int32_t ls_run_gui_window(const uint8_t *wav_ptr, size_t wav_len) {
     HWND hwnd = CreateWindowExW(
         0, L"LifeScreenBloodWindow", L"LifeScreen Blood Studio v0.1.0",
         WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
-        CW_USEDEFAULT, CW_USEDEFAULT, 636, 504,
+        CW_USEDEFAULT, CW_USEDEFAULT, 636, 544,
         NULL, NULL, inst, NULL
     );
     if (!hwnd) {
