@@ -3225,12 +3225,12 @@ void imgui_window_render_ui(UiState* state) {
 
                 ImGui::Spacing();
                 const char* cap_engine = (state->capture_type == 2) ? "Game Hook + WGC" : "WGC Zero-Copy";
-                const char* enc_names[8] = {
+                const char* enc_names[9] = {
                     "QuickSync H.264", "QuickSync HEVC", "Intel MSDK",
                     "NVENC / AMF HW", "WMF Hardware", "OpenH264",
-                    "libx264 CPU", "MJPEG"
+                    "libx264 CPU", "MJPEG", "QNEOqwyenxen Color"
                 };
-                const char* active_enc = (state->encoder_choice >= 0 && state->encoder_choice < 8)
+                const char* active_enc = (state->encoder_choice >= 0 && state->encoder_choice < 9)
                     ? enc_names[state->encoder_choice] : "Auto";
                 char engine_pill[96];
                 snprintf(engine_pill, sizeof(engine_pill), "%s  |  %s", cap_engine, active_enc);
@@ -4862,7 +4862,7 @@ void imgui_window_render_ui(UiState* state) {
                             bool supported;
                         };
 
-                        FilteredEncoderChoice all_choices[8] = {
+                        FilteredEncoderChoice all_choices[9] = {
                             { 0, "QuickSync H.264 (Intel QSV) [Hardware]", "QuickSync H.264 (Intel QSV) [Unsupported]", has_qsv_h264 },
                             { 1, "QuickSync HEVC (Intel QSV) [Hardware]", "QuickSync HEVC (Intel QSV) [Unsupported]", has_qsv_hevc },
                             { 2, "Intel Media SDK (oneVPL / QSV Hardware)", "Intel Media SDK (oneVPL) [Unsupported]", has_qsv_h264 },
@@ -4870,15 +4870,16 @@ void imgui_window_render_ui(UiState* state) {
                             { 4, "Windows Media Foundation (WMF / IMFTransform)", "Windows Media Foundation (WMF) [Unsupported]", has_wmf_h264 },
                             { 5, "OpenH264 (Cisco Baseline)", "OpenH264 (Cisco Baseline)", true },
                             { 6, "libx264 (Software CPU)", "libx264 (Software CPU)", true },
-                            { 7, "Motion JPEG (MJPEG)", "Motion JPEG (MJPEG)", true }
+                            { 7, "Motion JPEG (MJPEG)", "Motion JPEG (MJPEG)", true },
+                            { 8, "QNEOqwyenxen (Blood Custom Codec) [Color I420]", "QNEOqwyenxen (Blood Custom Codec) [Color I420]", true }
                         };
 
-                        const char* avail_labels[8];
-                        int avail_ids[8];
+                        const char* avail_labels[9];
+                        int avail_ids[9];
                         int avail_count = 0;
                         int current_filtered_idx = 0;
 
-                        for (int i = 0; i < 8; i++) {
+                        for (int i = 0; i < 9; i++) {
                             if (s_show_all_encoders || all_choices[i].supported) {
                                 if (all_choices[i].id == state->encoder_choice) {
                                     current_filtered_idx = avail_count;
@@ -4904,7 +4905,7 @@ void imgui_window_render_ui(UiState* state) {
                         }
 
                         bool current_is_supported = false;
-                        for (int i = 0; i < 8; i++) {
+                        for (int i = 0; i < 9; i++) {
                             if (all_choices[i].id == state->encoder_choice && all_choices[i].supported) {
                                 current_is_supported = true;
                                 break;
@@ -5072,9 +5073,19 @@ void imgui_window_render_ui(UiState* state) {
                                     "  Nur Intra-Frame: Jeder Frame ist ein separates JPEG. 0% Verzögerung beim Schneiden in DaVinci / Premiere.",
                                     "  Intra-trame uniquement : chaque image est un JPEG indépendant. Zéro latence dans DaVinci / Premiere.",
                                     "  Tylko klatki kluczowe: Każda klatka to niezależny JPEG. 0% opóźnień podczas montażu w DaVinci / Premiere."));
+                        } else if (state->encoder_choice == 8) {
+                            ImGui::TextColored(theme_accent_color(), "%s",
+                                tr(lang, "QNEOqwyenxen v2.1 (Blood Custom Codec — Full Color I420)", "QNEOqwyenxen v2.1 (Кодек на Blood — Повний колір I420)", "QNEOqwyenxen v2.1 (Blood 彩色 I420)", "QNEOqwyenxen v2.1 (Blood Farbe I420)", "QNEOqwyenxen v2.1 (Blood Couleur I420)", "QNEOqwyenxen v2.1 (Blood Kolor I420)"));
+                            ImGui::TextDisabled("%s",
+                                tr(lang, "16x16 Y + 8x8 UV tile-delta, SkipFrame, auto-converts .qneo -> playable color .mp4 on stop.",
+                                         "16x16 Y + 8x8 UV тайл-дельта, SkipFrame, авто-конвертація .qneo -> кольоровий .mp4 після стопу.",
+                                         "16x16 Y + 8x8 UV 分块增量，停止后自动转为彩色 MP4。",
+                                         "16x16 Y + 8x8 UV Tile-Delta, Auto-Konvertierung zu MP4.",
+                                         "Delta par tuiles 16x16 Y + 8x8 UV, conversion MP4 auto.",
+                                         "Delta kafelkowa 16x16 Y + 8x8 UV, auto-konwersja do MP4."));
                         }
 
-                        if (state->encoder_choice != 7) {
+                        if (state->encoder_choice != 7 && state->encoder_choice != 8) {
                             ImGui::Spacing();
                             const char* rate_modes[] = {
                                 tr(lang, "VBR (Variable Bitrate - Recommended)", "VBR (Змінний бітрейт - Рекомендовано)", "VBR (动态码率 - 推荐)", "VBR (Variable Bitrate - Empfohlen)", "VBR (Débit variable - Recommandé)", "VBR (Zmienny bitrate - Zalecane)"),

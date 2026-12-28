@@ -27,6 +27,8 @@ Package {
                 "src/platform/windows/camera_engine.cpp",
                 "src/platform/windows/screenshot_engine.cpp",
                 "src_blood/native/ls_host.cpp",
+                "src_blood/native/qneo_fast.c",
+                "src_blood/native/qneo_transcode.c",
             ]
             include_dirs: [
                 "src/encoders",

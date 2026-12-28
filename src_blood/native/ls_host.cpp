@@ -26,6 +26,16 @@
 #include "wgc_bridge.h"
 #include "process_audio.h"
 
+extern "C" {
+    uint32_t qneo_fast_screen_w(void);
+    uint32_t qneo_fast_screen_h(void);
+    uint64_t qneo_fast_bgra_to_i420(const uint8_t* bgra, uint32_t w, uint32_t h, uint8_t* out_i420, size_t out_cap);
+    uint64_t qneo_fast_rle_encode(const uint8_t* in, size_t in_len, uint8_t* out, size_t out_cap);
+    uint64_t qneo_fast_tile_delta_encode(const uint8_t* prev, const uint8_t* curr, uint32_t w, uint32_t h, uint32_t tile, uint8_t* out, size_t out_cap, uint32_t* out_dirty);
+    int32_t qneo_fast_capture_bgra(uint8_t* out_bgra, uint32_t w, uint32_t h);
+    int32_t qneo_transcode_file_to_mp4(const char* qpath, const char* mpath);
+}
+
 struct MonitorEntry {
     HMONITOR hmon;
     uint32_t width;
@@ -379,6 +389,9 @@ struct BloodPipeline {
     std::thread cap_thread;
     std::thread aud_thread;
     std::mutex mux_mutex;
+    bool qneo_mode = false;
+    std::string qneo_file_path;
+    std::string qneo_mp4_path;
 
     DxgiCapture dxgi;
     WgcCapture* wgc = nullptr;
@@ -415,6 +428,96 @@ struct BloodPipeline {
         duration_ns = 0;
         paused = false;
         stream_live = false;
+
+        if (st.encoder_choice == 8) {
+            qneo_mode = true;
+            qneo_file_path = out_path + ".qneo";
+            qneo_mp4_path = out_path + ".mp4";
+            uint32_t w = (qneo_fast_screen_w() + 1u) & ~1u;
+            uint32_t h = (qneo_fast_screen_h() + 1u) & ~1u;
+            uint32_t target_fps = (uint32_t)clamp_v(st.target_fps, 10, 60);
+            timeBeginPeriod(1);
+            start_ns = qpc_now_ns();
+            running.store(true, std::memory_order_release);
+            cap_thread = std::thread([this, w, h, target_fps]() {
+                size_t bgra_sz = (size_t)w * h * 4;
+                size_t y_sz = (size_t)w * h;
+                size_t uv_sz = y_sz / 4;
+                size_t i420_sz = y_sz + uv_sz * 2;
+                size_t pkt_cap = i420_sz * 2 + 65536;
+                std::vector<uint8_t> bgra(bgra_sz), i420(i420_sz);
+                std::vector<uint8_t> prev_y(y_sz), prev_u(uv_sz), prev_v(uv_sz);
+                std::vector<uint8_t> pkt_y(pkt_cap), pkt_u(uv_sz * 2 + 16384), pkt_v(uv_sz * 2 + 16384);
+                FILE* qf = fopen(qneo_file_path.c_str(), "wb");
+                if (!qf) { running.store(false); return; }
+                uint8_t fhdr[24] = {0};
+                fhdr[0] = 'Q'; fhdr[1] = 'N'; fhdr[2] = 'E'; fhdr[3] = 'F';
+                *(uint32_t*)(fhdr + 4) = 3;
+                *(uint32_t*)(fhdr + 8) = w;
+                *(uint32_t*)(fhdr + 12) = h;
+                *(uint32_t*)(fhdr + 16) = target_fps;
+                *(uint32_t*)(fhdr + 20) = 0;
+                fwrite(fhdr, 1, 24, qf);
+                file_bytes.store(24, std::memory_order_relaxed);
+                uint64_t interval_ns = 1000000000ULL / target_fps;
+                uint64_t next_ns = start_ns + interval_ns;
+                uint32_t fidx = 0;
+                while (running.load(std::memory_order_acquire)) {
+                    uint64_t now = qpc_now_ns();
+                    if (now < next_ns) {
+                        uint64_t ms = (next_ns - now) / 1000000ULL;
+                        if (ms > 1) Sleep((DWORD)(ms - 1));
+                    }
+                    duration_ns.store(qpc_now_ns() - start_ns, std::memory_order_relaxed);
+                    if (paused.load(std::memory_order_relaxed)) { Sleep(10); continue; }
+                    qneo_fast_capture_bgra(bgra.data(), w, h);
+                    qneo_fast_bgra_to_i420(bgra.data(), w, h, i420.data(), i420_sz);
+                    const uint8_t* cy = i420.data();
+                    const uint8_t* cu = cy + y_sz;
+                    const uint8_t* cv = cu + uv_sz;
+                    if (fidx == 0) {
+                        uint64_t plen = qneo_fast_rle_encode(i420.data(), i420_sz, pkt_y.data(), pkt_cap);
+                        uint8_t ft = 1; uint32_t sz32 = (uint32_t)plen;
+                        fwrite(&ft, 1, 1, qf); fwrite(&sz32, 1, 4, qf); fwrite(pkt_y.data(), 1, (size_t)plen, qf);
+                        file_bytes.fetch_add(5 + plen, std::memory_order_relaxed);
+                        memcpy(prev_y.data(), cy, y_sz);
+                        memcpy(prev_u.data(), cu, uv_sz);
+                        memcpy(prev_v.data(), cv, uv_sz);
+                    } else {
+                        uint32_t dy = 0, du = 0, dv = 0;
+                        uint64_t ly = qneo_fast_tile_delta_encode(prev_y.data(), cy, w, h, 16, pkt_y.data(), pkt_cap, &dy);
+                        uint64_t lu = qneo_fast_tile_delta_encode(prev_u.data(), cu, w / 2, h / 2, 8, pkt_u.data(), pkt_u.size(), &du);
+                        uint64_t lv = qneo_fast_tile_delta_encode(prev_v.data(), cv, w / 2, h / 2, 8, pkt_v.data(), pkt_v.size(), &dv);
+                        if (dy == 0 && du == 0 && dv == 0) {
+                            uint8_t ft = 3; uint32_t sz32 = 0;
+                            fwrite(&ft, 1, 1, qf); fwrite(&sz32, 1, 4, qf);
+                            file_bytes.fetch_add(5, std::memory_order_relaxed);
+                        } else {
+                            uint8_t ft = 2; uint32_t lens[3] = { (uint32_t)ly, (uint32_t)lu, (uint32_t)lv };
+                            fwrite(&ft, 1, 1, qf); fwrite(lens, 4, 3, qf);
+                            if (ly > 0) fwrite(pkt_y.data(), 1, (size_t)ly, qf);
+                            if (lu > 0) fwrite(pkt_u.data(), 1, (size_t)lu, qf);
+                            if (lv > 0) fwrite(pkt_v.data(), 1, (size_t)lv, qf);
+                            file_bytes.fetch_add(13 + ly + lu + lv, std::memory_order_relaxed);
+                            memcpy(prev_y.data(), cy, y_sz);
+                            memcpy(prev_u.data(), cu, uv_sz);
+                            memcpy(prev_v.data(), cv, uv_sz);
+                        }
+                    }
+                    fidx++;
+                    captured_frames.fetch_add(1, std::memory_order_relaxed);
+                    encoded_frames.fetch_add(1, std::memory_order_relaxed);
+                    next_ns += interval_ns;
+                    if (qpc_now_ns() > next_ns + interval_ns * 2) next_ns = qpc_now_ns() + interval_ns;
+                }
+                fseek(qf, 20, SEEK_SET);
+                fwrite(&fidx, 1, 4, qf);
+                fclose(qf);
+                qneo_transcode_file_to_mp4(qneo_file_path.c_str(), qneo_mp4_path.c_str());
+            });
+            return true;
+        }
+        qneo_mode = false;
 
         if (!dxgi.init((uint32_t)std::max(0, st.selected_monitor))) {
             return false;
