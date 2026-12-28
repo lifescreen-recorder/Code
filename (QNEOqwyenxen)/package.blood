@@ -1,6 +1,6 @@
 Package {
     name: "qneo_codec"
-    version: "2.0.0"
+    version: "2.1.0"
     entry: "qneo_codec.main"
     ffi: Ffi {
         symbols: [
@@ -19,9 +19,10 @@ Package {
             "qneo_fast_screen_w",
             "qneo_fast_screen_h",
             "qneo_fast_bench_real",
+            "qneo_record_and_transcode",
         ]
         windows: Link {
-            c_sources: ["native/qneo_fast.c"]
+            c_sources: ["native/qneo_fast.c", "native/qneo_transcode.c"]
             c_flags: ["-O3"]
             libs: ["user32", "gdi32"]
         }

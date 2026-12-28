@@ -7,6 +7,7 @@ extern service QneoFast {
     fn rle_encode(input: [u8], mut out: [u8]) -> u64 = "qneo_fast_rle_encode"
     fn rle_decode(input: [u8], mut out: [u8]) -> u64 = "qneo_fast_rle_decode"
     fn bench_real() -> i32 = "qneo_fast_bench_real"
+    fn record_and_transcode(qneo_path: [u8], mp4_path: [u8], frames: u32, fps: u32) -> i32 = "qneo_record_and_transcode"
 }
 
 pub fn qnef_build_file_header(width: u32, height: u32, fps: u32, frame_count: u32) -> Vec<u8> {
@@ -42,13 +43,33 @@ test "qnef v2 file header has 24 bytes and magic" {
     assert h[3] == 70
 }
 
-pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+pub fn main() needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
     provide { qneo_codec.QneoFast } {
-        let ok = QneoFast.bench_real()
-        if ok == 1 {
-            std.sys.Stdio.write_out("QNEOqwyenxen v2.0.0 VERIFIED: ALL CHECKS PASSED (real_capture_test.qneo written)\n")?
+        let args = std.os.args()
+        let do_record = false
+        let i: u64 = 0
+        while i < args.len() {
+            if args[i] == "--record" {
+                do_record = true
+            }
+            i = i + 1
+        }
+        if do_record {
+            let qp = std.bytes.of_str("demo_capture.qneo")
+            let mp = std.bytes.of_str("demo_capture.mp4")
+            let ok = QneoFast.record_and_transcode(qp.view_of(), mp.view_of(), 30, 30)
+            if ok == 1 {
+                std.sys.Stdio.write_out("QNEOqwyenxen v2.1.0 OK: demo_capture.qneo -> demo_capture.mp4\n")?
+            } else {
+                std.sys.Stdio.write_out("QNEOqwyenxen v2.1.0 transcode FAILED\n")?
+            }
         } else {
-            std.sys.Stdio.write_out("QNEOqwyenxen v2.0.0 FAILED\n")?
+            let ok = QneoFast.bench_real()
+            if ok == 1 {
+                std.sys.Stdio.write_out("QNEOqwyenxen v2.1.0 VERIFIED: ALL CHECKS PASSED\n")?
+            } else {
+                std.sys.Stdio.write_out("QNEOqwyenxen v2.1.0 FAILED\n")?
+            }
         }
     }
 }
