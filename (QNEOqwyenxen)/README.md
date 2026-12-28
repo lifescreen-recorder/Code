@@ -1,23 +1,26 @@
-# QNEOqwyenxen v1.0.0
+# QNEOqwyenxen v2.0.0
 
-Adaptive screen/video codec prototype written in **Blood 0.0.25** with an optional `-O3` C fast-path kernel.
+Adaptive tile-based screen/video codec written in **Blood 0.0.25** with an `-O3` C fast-path kernel.
 
-## Architecture
-- `types.blood` — Adaptive profiles (`UltraLite`, `Balanced`, `HighQuality`, `Lossless`), auto hardware-tier selection, rounding quantizer.
-- `format.blood` — 32-byte `QNEO` frame header (`QNEO`, version, frame type `Key/Delta/Skip`, profile, width/height, tile size, payload length, FNV-1a checksum).
-- `codec.blood` — PackBits hybrid run/literal entropy coder, temporal delta frames, zero-payload `SkipFrame` detection for static screens, full roundtrip unit tests.
-- `native/qneo_fast.c` — Fast BT.709 `BGRA -> Y`, 8-byte word `diff_count`, and PackBits encoder/decoder fast-path.
-- `main.blood` — Native `1920x1080` roundtrip benchmark.
+## Features (v2.0.0)
+- **BT.709 `YCbCr 4:2:0` (`I420`) subsampling & reconstruction** (`7.91 MB -> 2.97 MB` before compression).
+- **`16x16` Tile-Dirty delta segmentation** — encodes only modified tiles with left-neighbor spatial prediction + PackBits hybrid run/literal coding.
+- **Zero-cost `SkipFrame`** — emits just `4 bytes` when 0 tiles changed.
+- **`QNEO` frame header (32 B)** with FNV-1a checksum + **`QNEF` v2 multi-frame container header (24 B)**.
+- **Adaptive hardware-tier profiles:** `UltraLite`, `Balanced`, `HighQuality`, `Lossless`.
 
-## Verified `1920x1080` Single-Thread Benchmark (Intel CPU)
-- **BGRA -> Y (BT.709):** `2,073,600 px` in `2.32 ms`
-- **Encode (synthetic desktop-like frame):** `2,073,600 B -> 32,402 B` (`63x`) in `3.22 ms`
-- **Decode:** `0.83 ms`, **`diff_errors=0`** (100% lossless)
-- **Estimated Throughput:** **`~180 FPS`** on 1 CPU thread
+## Verified `1920x1080` LIVE_SCREEN Benchmark (Intel CPU, 1 thread)
+- **BGRA -> I420:** `4.97 ms` (`7.91 MB -> 2.97 MB`)
+- **I420 -> BGRA:** `8.35 ms` | **Roundtrip PSNR:** **`40.29 dB`**
+- **KeyFrame (real desktop):** `452,413 B` (**`18.33x`** vs raw `BGRA`)
+- **Static Skip (`dirty=0 tiles`):** **`4 B`** in **`1.20 ms`** (**`~836 FPS`**)
+- **15% HUD Delta (`dirty=496 tiles`):** **`38,500 B`** (**`53.9x`**) in **`1.47 ms`** (**`~678 FPS`**) | **`errors=0`**
+- **Native tests:** **`7/7 passed`**
+- **Output file:** `real_capture_test.qneo` (`38,528 B`)
 
 ## Honest Trade-offs
-- **Best for:** Ultra-fast sharp desktop/UI/text/HUD recording, lossless intermediate frames, static screens (`SkipFrame` = 0 payload bytes), and custom Blood engine experiments.
-- **Not a replacement for GPU silicon:** For high-motion 3D games and direct playback in YouTube/Discord/VLC, hardware **`QSV` / `NVENC` / `AMF` (H.264 / HEVC / AV1)** remains far more efficient and universally compatible.
+- **Shines on:** Desktop/code/UI/menus/HUD recording, ultra-fast lossless tile deltas, near-zero CPU static frames, and custom Blood pipelines.
+- **Not a replacement for GPU silicon:** For heavy full-motion 3D games and direct YouTube/Discord/VLC compatibility, hardware **`Intel QSV` / `NVENC` / `AMD AMF` (H.264 / HEVC / AV1)** remains the best choice.
 
 ## Build & Test
 ```powershell

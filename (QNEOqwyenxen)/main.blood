@@ -6,47 +6,49 @@ extern service QneoFast {
     fn bgra_to_y(bgra: [u8], mut out_y: [u8]) -> u64 = "qneo_fast_bgra_to_y"
     fn rle_encode(input: [u8], mut out: [u8]) -> u64 = "qneo_fast_rle_encode"
     fn rle_decode(input: [u8], mut out: [u8]) -> u64 = "qneo_fast_rle_decode"
+    fn bench_real() -> i32 = "qneo_fast_bench_real"
+}
+
+pub fn qnef_build_file_header(width: u32, height: u32, fps: u32, frame_count: u32) -> Vec<u8> {
+    let out = Vec.new()
+    out.push(81)
+    out.push(78)
+    out.push(69)
+    out.push(70)
+    let vals = Vec.new()
+    vals.push(2u32)
+    vals.push(width)
+    vals.push(height)
+    vals.push(fps)
+    vals.push(frame_count)
+    let vi: u64 = 0
+    while vi < vals.len() {
+        let x = vals[vi].to_u64()
+        out.push((x & 255).to_u8())
+        out.push(((x >> 8) & 255).to_u8())
+        out.push(((x >> 16) & 255).to_u8())
+        out.push(((x >> 24) & 255).to_u8())
+        vi = vi + 1
+    }
+    out
+}
+
+test "qnef v2 file header has 24 bytes and magic" {
+    let h = qnef_build_file_header(1920, 1080, 60, 120)
+    assert h.len() == 24
+    assert h[0] == 81
+    assert h[1] == 78
+    assert h[2] == 69
+    assert h[3] == 70
 }
 
 pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
     provide { qneo_codec.QneoFast } {
-        let w: u32 = 1920
-        let h: u32 = 1080
-        let pixels: u64 = w.to_u64() * h.to_u64()
-        let bgra = Vec.filled<u8>(pixels * 4, 48)
-        let luma = Vec.filled<u8>(pixels, 0)
-        let enc = Vec.filled<u8>(pixels * 2, 0)
-        let dec = Vec.filled<u8>(pixels, 0)
-
-        let p: u64 = 0
-        while p < 2000 {
-            bgra[p * 4 + 2] = 220
-            bgra[p * 4 + 1] = 140
-            p = p + 1
+        let ok = QneoFast.bench_real()
+        if ok == 1 {
+            std.sys.Stdio.write_out("QNEOqwyenxen v2.0.0 VERIFIED: ALL CHECKS PASSED (real_capture_test.qneo written)\n")?
+        } else {
+            std.sys.Stdio.write_out("QNEOqwyenxen v2.0.0 FAILED\n")?
         }
-
-        let t0 = QneoFast.qpc_now_ns()
-        let conv = QneoFast.bgra_to_y(bgra.view_of(), mut luma.items.slice_mut(0, pixels))
-        let t1 = QneoFast.qpc_now_ns()
-        let enc_len = QneoFast.rle_encode(luma.view_of(), mut enc.items.slice_mut(0, pixels * 2))
-        let t2 = QneoFast.qpc_now_ns()
-        let dec_len = QneoFast.rle_decode(enc.view_of()[0..enc_len], mut dec.items.slice_mut(0, pixels))
-        let t3 = QneoFast.qpc_now_ns()
-        let errs = QneoFast.diff_count(luma.view_of(), dec.view_of())
-
-        let conv_us = (t1 - t0) / 1000
-        let enc_us = (t2 - t1) / 1000
-        let dec_us = (t3 - t2) / 1000
-        let total_us = if (t3 - t0) > 0 { (t3 - t0) / 1000 } else { 1 }
-        let ratio = if enc_len > 0 { pixels / enc_len } else { 0 }
-        let fps = 1000000 / (if conv_us + enc_us > 0 { conv_us + enc_us } else { 1 })
-
-        let prof = qneo_auto_profile(4, 8192, false)
-        std.sys.Stdio.write_out("QNEOqwyenxen v1.0.0 (Blood + C-O3) @ ${w}x${h}\n")?
-        std.sys.Stdio.write_out("  Profile: ${qneo_profile_name(prof)}\n")?
-        std.sys.Stdio.write_out("  BGRA->Y: ${conv} px in ${conv_us} us\n")?
-        std.sys.Stdio.write_out("  Encode:  ${pixels} B -> ${enc_len} B (${ratio}x) in ${enc_us} us\n")?
-        std.sys.Stdio.write_out("  Decode:  ${dec_len} B in ${dec_us} us | diff_errors=${errs}\n")?
-        std.sys.Stdio.write_out("  Total:   ${total_us} us | Est. Throughput: ${fps} FPS\n")?
     }
 }

@@ -1,18 +1,29 @@
 Package {
     name: "qneo_codec"
-    version: "1.0.0"
+    version: "2.0.0"
     entry: "qneo_codec.main"
     ffi: Ffi {
         symbols: [
             "qneo_qpc_now_ns",
             "qneo_fast_diff_count",
             "qneo_fast_bgra_to_y",
+            "qneo_fast_bgra_to_i420",
+            "qneo_fast_i420_to_bgra",
+            "qneo_fast_psnr_x100",
             "qneo_fast_rle_encode",
             "qneo_fast_rle_decode",
+            "qneo_fast_tile_delta_encode",
+            "qneo_fast_tile_delta_decode",
+            "qneo_fast_capture_bgra",
+            "qneo_fast_write_file",
+            "qneo_fast_screen_w",
+            "qneo_fast_screen_h",
+            "qneo_fast_bench_real",
         ]
         windows: Link {
             c_sources: ["native/qneo_fast.c"]
             c_flags: ["-O3"]
+            libs: ["user32", "gdi32"]
         }
     }
 }
