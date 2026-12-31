@@ -25,7 +25,6 @@ uint32_t ffmpeg_bridge_probe_encoders(void) {
     if (avcodec_find_encoder_by_name("libx264"))    caps |= ENCODER_CAP_SW_X264;
     if (avcodec_find_encoder_by_name("libx265"))    caps |= ENCODER_CAP_SW_X265;
 #else
-    // Default software capabilities for POSIX preview
     caps |= ENCODER_CAP_SW_X264;
     caps |= ENCODER_CAP_SW_X265;
 #endif
@@ -39,6 +38,11 @@ VideoEncoderContext* ffmpeg_encoder_create(const VideoEncoderConfig *config, Pac
 
 int ffmpeg_encoder_send_d3d11_texture(VideoEncoderContext *ctx, void *d3d11_texture, int64_t pts_nanos) {
     (void)ctx; (void)d3d11_texture; (void)pts_nanos;
+    return -1;
+}
+
+int ffmpeg_encoder_repeat_last_frame(VideoEncoderContext *ctx, int64_t pts_nanos) {
+    (void)ctx; (void)pts_nanos;
     return -1;
 }
 
@@ -58,6 +62,11 @@ void ffmpeg_encoder_destroy(VideoEncoderContext *ctx) {
 
 MuxerContext* ffmpeg_muxer_create(const char *output_file, const VideoEncoderContext *encoder_ctx, const MuxerAudioStreamConfig *audio_cfg) {
     (void)output_file; (void)encoder_ctx; (void)audio_cfg;
+    return NULL;
+}
+
+MuxerContext* ffmpeg_muxer_create_stream(const char *stream_url, const VideoEncoderContext *encoder_ctx, uint32_t audio_bitrate_kbps) {
+    (void)stream_url; (void)encoder_ctx; (void)audio_bitrate_kbps;
     return NULL;
 }
 

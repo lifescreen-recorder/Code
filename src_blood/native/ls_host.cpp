@@ -1975,6 +1975,10 @@ static LONG WINAPI ls_crash_filter(EXCEPTION_POINTERS* info) {
 }
 
 extern "C" int32_t ls_host_run_app(uint32_t headless_ms) {
+    DWORD con_pids[2] = {0, 0};
+    if (headless_ms == 0 && GetConsoleProcessList(con_pids, 2) == 1) {
+        FreeConsole();
+    }
     SetUnhandledExceptionFilter(ls_crash_filter);
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     SetProcessDpiAwarenessContext((DPI_AWARENESS_CONTEXT)-4);

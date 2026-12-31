@@ -82,6 +82,12 @@ jobs:
           if [ -f "package.blood" ]; then
             sed -i -E "s/version: \"[^\"]+\"/version: \"$NEXT_VER\"/" package.blood
           fi
+          if [ -f "src/ui/imgui_bridge.cpp" ]; then
+            sed -i -E "s/#define LIFESCREEN_VERSION \"[^\"]+\"/#define LIFESCREEN_VERSION \"$NEXT_VER\"/" src/ui/imgui_bridge.cpp
+          fi
+          if [ -f "src_blood/main.blood" ]; then
+            sed -i -E "s/LifeScreen v[0-9]+\.[0-9]+\.[0-9]+/LifeScreen v$NEXT_VER/" src_blood/main.blood
+          fi
           if [ -f "installer/lifescreen_setup.iss" ]; then
             sed -i -E "s/#define MyAppVersion \"[^\"]+\"/#define MyAppVersion \"$NEXT_VER\"/" installer/lifescreen_setup.iss
           fi

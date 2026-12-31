@@ -4,27 +4,21 @@
 
 # 🎬 LifeScreen
 
-### Ultra-Low Overhead Zero-Copy Screen & Game Recorder in Zig
+### Ultra-Low Overhead Zero-Copy Screen, Game & Stream Recorder in Blood
 
-[![Zig](https://img.shields.io/badge/Zig-0.17.0-F7A41D?style=for-the-badge&logo=zig&logoColor=white)](https://ziglang.org)
+[![Blood](https://img.shields.io/badge/Blood-0.0.25-E11D48?style=for-the-badge)](https://blood-lang.org)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://microsoft.com)
 [![DirectX](https://img.shields.io/badge/Graphics-DirectX%2011%20%2F%20DXGI-107C41?style=for-the-badge&logo=directx&logoColor=white)](https://learn.microsoft.com/en-us/windows/win32/direct3d11/atcon-effects)
-[![FFmpeg](https://img.shields.io/badge/Encoder-NVENC%20%7C%20AMF%20%7C%20QSV-007808?style=for-the-badge&logo=ffmpeg&logoColor=white)](https://ffmpeg.org)
+[![FFmpeg](https://img.shields.io/badge/Encoder-NVENC%20%7C%20AMF%20%7C%20QSV%20%7C%20x264-007808?style=for-the-badge&logo=ffmpeg&logoColor=white)](https://ffmpeg.org)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue?style=for-the-badge)](LICENSE)
 
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20Project-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/meowlab)
 [![Monobank](https://img.shields.io/badge/Monobank-Jar%20Donate-000000?style=for-the-badge&logo=monobank&logoColor=white)](https://send.monobank.ua/jar/7cQ5hJtFDy)
 [![YouTube](https://img.shields.io/badge/YouTube-Become%20a%20Member-FF0000?style=for-the-badge&logo=youtube&logoColor=white)](https://www.youtube.com/@Baneronetwo/join)
 
-> [!WARNING]
-> ### ⚠️ Alpha Version Warning / Попередження про Альфа-версію
-> **LifeScreen is currently in early ALPHA (v0.3.0-alpha).**  
-> Expect experimental features, rapid changes, and potential bugs or hardware-specific edge cases.  
-> We actively welcome feedback! If you run into any issues, freezes, or glitches, please open an issue on our [GitHub Issues](https://github.com/lifescreen-recorder/Code/issues) page.
+**LifeScreen** is an ultra-lightweight, hardware-accelerated screen, window, game recorder, live streamer, and screenshot studio built with **Blood (`0.0.25`)** and native **C/C++** engines. With a Zero-Copy GPU pipeline, decoupled capture/encoder/audio threads, and a compact **~1.8 MB** main executable, LifeScreen records up to 240 FPS smoothly even on low-end laptops.
 
-**LifeScreen** is an ultra-lightweight, hardware-accelerated desktop and 3D game recording utility crafted from scratch in **Zig** and **C/C++**. Engineered with a strict Zero-Copy GPU architecture and lock-free thread synchronizations, LifeScreen records your screen at up to 240 FPS while consuming virtually **zero measurable CPU** and keeping in-game frame rates smooth and stutter-free.
-
-[Key Features](#-key-features) • [Competitive Comparison](#-why-lifescreen-comparison-with-others) • [Architecture](#-zero-copy-architecture) • [Getting Started](#-getting-started) • [Tech Stack](#-technical-specifications) • [License](#-license)
+[Key Features](#-key-features) • [Comparison](#-why-lifescreen-comparison-with-others) • [Architecture](#-zero-copy-architecture) • [Getting Started](#-getting-started) • [Tech Stack](#-technical-specifications) • [License](#-license)
 
 </div>
 
@@ -32,44 +26,38 @@
 
 ## ⚡ Why LifeScreen? (Comparison with Others)
 
-Most existing recorders (OBS Studio, ShadowPlay, Bandicam, Xbox Game Bar) were either built around broad broadcasting/streaming needs, locked to specific proprietary GPUs, or carry multi-gigabyte memory footprints and rendering pipelines that starve CPU and GPU caches during competitive gaming.
-
 | Feature / Metric | 🎬 **LifeScreen** | 🎥 **OBS Studio** | 🟢 **NVIDIA ShadowPlay** | 🎮 **Xbox Game Bar** |
 | :--- | :---: | :---: | :---: | :---: |
-| **Primary Language** | **Zig + C11 / C++17** (Pure native) | C++ / Qt6 | C++ / Proprietary | C# / UWP / WinRT |
-| **Executable Footprint** | **~25 MB** (Self-contained) | ~450 MB – 1.2 GB | ~800 MB (GeForce Experience) | Built-in Windows bloat |
+| **Primary Language** | **Blood 0.0.25 + C11 / C++17** | C++ / Qt6 | C++ / Proprietary | C# / UWP / WinRT |
+| **Main Executable** | **~1.8 MB** (+ `145 KB` hook DLL) | ~450 MB – 1.2 GB | ~800 MB | Built-in Windows bloat |
 | **Idle Memory (RAM)** | **~28 MB** | ~250 MB – 600 MB | ~180 MB | ~150 MB – 300 MB |
-| **Gaming FPS Impact** | **< 1–2%** (Zero lock contention) | 5–15% (Scene graph re-render) | 2–4% | 5–12% |
-| **Integrated GPU Support** | **Full hardware QSV / AMF / NVENC** | Yes, but heavy scene compositor | NVIDIA GeForce GPUs only | Generic, prone to micro-stutters |
-| **GPU Texture Pipeline** | **Direct Zero-Copy Staging** (Immediate Unmap in <0.2ms) | Compositor Render Target pass | Private NVFBC / NVENC hook | DWM shared compositor |
-| **Mouse Cursor Quality** | **Dual-Pass True Alpha Reconstruction** (Always crisp) | Standard GDI / Texture overlay | Hardware cursor | OS pointer overlay |
-| **Audio Mixing** | **Hardware WASAPI Loopback + Mic Track 0 Universal Mix** | Complex multi-source bus | System + Mic | Basic OS mixer |
-| **Crash Protection** | **Live Matroska (MKV) Stream Muxing** | MKV / MP4 | MP4 (Can corrupt on crash) | MP4 (Prone to corruption) |
-| **Startup Time** | **Instant (~0.1s)** | 2.5s – 6s | Background daemon | ~2s – 4s |
+| **Gaming FPS Impact** | **< 1–2%** | 5–15% | 2–4% | 5–12% |
+| **Hardware Encoders** | **QSV / NVENC / AMF / WMF / OpenH264 / x264 / MJPEG** | Yes, heavy scene compositor | NVIDIA GPUs only | Generic |
+| **GPU Texture Pipeline** | **Direct3D 11 Zero-Copy + Game Hook** | Compositor render pass | Private NVFBC hook | DWM shared compositor |
+| **Audio Mixing** | **WASAPI + Per-Process + AI Bark Denoiser** | Multi-source bus | System + Mic | Basic OS mixer |
+| **Crash Protection** | **Live Matroska (MKV) Muxing** | MKV / MP4 | MP4 | MP4 |
+| **Localization** | **18 Languages** | Community packs | Driver locale | OS locale |
 
 ---
 
 ## 🌟 Key Features
 
-- 🏎️ **Microsecond-Fast GPU Staging Pipeline**:
-  - Employs a 4-stage asynchronous staging ring buffer with `D3D11_MAP_FLAG_DO_NOT_WAIT`.
-  - Staging textures are mapped, copied via direct SIMD pointer streaming, and **unmapped immediately in under 0.2 milliseconds**. The GPU DirectX 11 lock is never held during video encoding, completely eliminating micro-stutters in heavy 3D titles like *Counter-Strike 2*, *Valorant*, and *Cyberpunk 2077*.
-- 🎮 **Three Specialized Capture Modes**:
-  1. **Full Display (DXGI Desktop Duplication)**: Real-time high-throughput capture for multi-monitor rigs.
-  2. **Single Window (Windows Graphics Capture - WGC)**: Zero-copy window recording that continues capturing even if occluded or behind other apps, with the yellow privacy border automatically disabled.
-  3. **High-Performance Game Hook (`lifescreen_hook64.dll`)**: Intercepts `IDXGISwapChain::Present` directly inside 64-bit DirectX 11/12 engines and shares textures via `D3D11_RESOURCE_MISC_SHARED`.
-- 🐭 **Crisp & Glitch-Free Cursor Blitting**:
-  - Implements a dual-pass black/white luminance test that accurately resolves transparent, semi-transparent (Aero shadow), and inverted monochrome Windows mouse cursors without tearing or missing borders.
-  - Full **Per-Monitor DPI Awareness V2** ensures physical 1:1 pixel alignment across all desktop display scaling factors (100%, 125%, 150%, 200%).
-- 🎙️ **Universal Dual-Track Audio Architecture**:
-  - **Track 0 (Universal Mix)**: Combined Master Sound (System Audio + Microphone) for instant playback on phones, Discord, Telegram, QuickTime, and web players.
-  - **Track 1 & 2 (Clean Isolated Stems)**: Independent uncompressed audio streams for professional multi-track editing in DaVinci Resolve, Adobe Premiere Pro, and Final Cut.
-  - Hardware WASAPI loopback capture with dynamic soft-clipping volume boost (up to 150% System, 200% Mic) and real-time dual animated VU meters.
-- 📐 **Integrated Ultra-Fast Downscaling**:
-  - Zero-overhead 16.16 fixed-point SIMD bilinear downscaler for 720p/1080p recording on entry-level laptops and integrated GPUs (Intel UHD / Iris Xe / AMD Radeon Vega).
-- 🖥️ **Modern Fluent Dark UI**:
-  - Built with Dear ImGui + Direct3D 11.
-  - Zero scrollbars, responsive proportion-scaled cards, telemetry stats (FPS, Dropped Frames, File Size, Bitrate, Timer), and instant English / Ukrainian language switching.
+- **3-Thread Zero-Copy Pipeline**: Decoupled `capture` → `encoder` → `muxer` + dedicated `audio` thread with MMCSS (`Games` / `Pro Audio`) scheduling, frame ring buffer, and `DXGI_ERROR_ACCESS_LOST` auto-recovery.
+- **Three Capture Modes**:
+  1. **Full Display** via DXGI Desktop Duplication.
+  2. **Window Capture** via Windows Graphics Capture (WGC) with automatic OpenGL fallback handling.
+  3. **Game Hook** via `lifescreen_hook64.dll` (D3D11/D3D12 shared textures, OpenGL/Vulkan aware).
+- **Audio Studio**:
+  - Dual system + dual microphone capture (up to 4 individual tracks + Track 0 mix).
+  - Standalone `_system.wav` recording option.
+  - Per-process audio isolation or exclusion (`process_audio`).
+  - Real-time DSP chain (`VoiceChain` / `SystemChain`): high-pass filter, noise gate, compressor, and 16-band FFT **AI Bark Denoiser**.
+  - Idle audio level metering before recording starts.
+- **Webcam & Overlay Compositor**: Live position, shape, border, chroma key, brightness/contrast/saturation/sharpness/denoise filters, and Web overlay source.
+- **Live Streaming**: RTMP / RTMPS / SRT streaming with scene transitions, platform presets, web widgets, and simultaneous local recording.
+- **Screenshot Studio**: Region/full screenshots with annotations, blur, highlight, sharpness, vignette, and presets.
+- **Built-in Updater & System Tray**: Checks GitHub Releases for the latest version, displays notifications with quick folder jump, and supports configurable hotkeys.
+- **18 Languages**: English (US/UK), Українська, 中文 (简体/繁體), Deutsch, Français, Polski, Português (Brasil), 日本語, 한국어, Română (Moldova/România), Español, Norsk, हिन्दी, العربية, עברית.
 
 ---
 
@@ -77,35 +65,30 @@ Most existing recorders (OBS Studio, ShadowPlay, Bandicam, Xbox Game Bar) were e
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
-│                        CAPTURE SOURCES (60 - 240 FPS)                  │
-│                                                                        │
-│   [DXGI Desktop Duplication]     [Windows Graphics Capture]    [Game Hook DLL] 
-│        (Full Desktop)                  (Target Window)         (IDXGISwapChain)
+│                        CAPTURE SOURCES (10 - 240 FPS)                  │
+│   [DXGI Desktop Duplication]   [Windows Graphics Capture]   [Game Hook]│
 └────────────────────┬───────────────────────┬───────────────────────┬───┘
                      │                       │                       │
                      ▼                       ▼                       ▼
              ┌───────────────────────────────────────────────────────┐
-             │            GPU Direct3D 11 Surface Texture            │
-             │             (ZERO-COPY in VRAM Memory)                │
+             │        Direct3D 11 Surface Texture (VRAM)             │
+             │        + Webcam & Overlay Compositing                 │
              └───────────────────────────┬───────────────────────────┘
                                          │
                                          ▼
              ┌───────────────────────────────────────────────────────┐
-             │      4-Stage Non-Blocking Asynchronous Ring Buffer     │
-             │      - D3D11_MAP_FLAG_DO_NOT_WAIT (Zero GPU stalls)   │
-             │      - Immediate Unmap (<0.2ms D3D lock hold)         │
+             │     Bounded SPSC Frame Ring (Capture -> Encoder)      │
+             │     + Dedicated Audio Thread (WASAPI + AI DSP)        │
              └───────────────────────────┬───────────────────────────┘
                                          │
                                          ▼
              ┌───────────────────────────────────────────────────────┐
-             │          Hardware Video Encoder (GPU ASIC)            │
-             │    Intel QSV  |  NVIDIA NVENC  |  AMD AMF  |  x264    │
+             │    QSV | NVENC | AMF | WMF | OpenH264 | x264 | MJPEG  │
              └───────────────────────────┬───────────────────────────┘
                                          │
                                          ▼
              ┌───────────────────────────────────────────────────────┐
-             │               MKV / MP4 Container Muxer               │
-             │         Crash-Resilient Live Matroska Stream          │
+             │     MKV / MP4 / MOV / WebM + RTMP/SRT Live Stream     │
              └───────────────────────────────────────────────────────┘
 ```
 
@@ -116,60 +99,56 @@ Most existing recorders (OBS Studio, ShadowPlay, Bandicam, Xbox Game Bar) were e
 ### Prerequisites
 
 - **OS**: Windows 10 (Build 19041+) or Windows 11 x64
-- **Toolchain**: **Zig 0.17.0**
-- **GPU Drivers**: Recent NVIDIA, AMD, or Intel graphics drivers with hardware video encoding support
+- **Toolchain**: **Blood `0.0.25`** + **LLVM Clang** (with Visual Studio / Windows SDK for native linking)
+- **Runtime DLLs**: FFmpeg shared runtime (`avcodec-63.dll`, `avformat-63.dll`, `avutil-61.dll`, `swresample-7.dll`, `swscale-10.dll`)
 
 ### 1. Clone the repository
 ```bash
-git clone https://github.com/your-username/LifeScreen.git
-cd LifeScreen
+git clone https://github.com/lifescreen-recorder/Code.git
+cd Code
 ```
 
-### 2. Build the project
+### 2. Check and run unit tests
 ```powershell
-zig build
+blood check
+blood test --engine vm
 ```
-The compiled binaries will be placed in `zig-out/bin/`:
-- `lifescreen.exe` — The main recorder executable
-- `lifescreen_hook64.dll` — DirectX game injection library
-- FFmpeg 9.0 shared runtime libraries
 
-### 3. Run unit tests
+### 3. Build LifeScreen (Release)
 ```powershell
-zig build test --summary all
+New-Item -ItemType Directory -Path blood-out\bin -Force | Out-Null
+blood build --release -o blood-out\bin\lifescreen.exe
+clang++ -shared -O2 -std=c++17 -I src\platform\windows\hook src\platform\windows\hook\hook_main.cpp -o blood-out\bin\lifescreen_hook64.dll -ld3d11 -ld3d12 -ldxgi -lkernel32 -luser32 -lgdi32
+Copy-Item vendor\ffmpeg\bin\*.dll blood-out\bin\ -Force
+Copy-Item resources\* blood-out\bin\resources\ -Force
 ```
 
-### 4. Launch LifeScreen
+### 4. Run
 ```powershell
-.\zig-out\bin\lifescreen.exe
+.\blood-out\bin\lifescreen.exe
 ```
-
----
-
-## ⌨️ Global Shortcuts
-
-| Action | Shortcut |
-| :--- | :--- |
-| **Start / Stop Recording** | <kbd>F9</kbd> *(or <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>R</kbd>)* |
-| **Pause / Resume Recording** | <kbd>F10</kbd> *(or <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>P</kbd>)* |
+CLI diagnostic modes:
+- `.\blood-out\bin\lifescreen.exe --cli` — probe encoders, monitors, windows, WAV header, and language mapping.
+- `.\blood-out\bin\lifescreen.exe --ui-test` — launch GUI for 2.5s and exit cleanly.
+- `.\blood-out\bin\lifescreen.exe --headless` — record a 3-second headless MKV verification clip.
 
 ---
 
 ## ⚙️ Technical Specifications
 
-- **Capture APIs**: Direct3D 11.1, DXGI 1.2 Desktop Duplication, Windows.Graphics.Capture WinRT COM, WASAPI Loopback Audio
-- **Video Codecs**: H.264 / AVC, HEVC / H.265, AV1
-- **Hardware Backends**: Intel QuickSync Video (QSV), NVIDIA NVENC, AMD Advanced Media Framework (AMF), Software `libx264`/`libx265`
-- **Audio Codec**: AAC-LC (192 kbps per stream, 48 kHz stereo)
-- **Container Formats**: Matroska (`.mkv`), MPEG-4 (`.mp4`), QuickTime (`.mov`)
-- **Color Format**: Rec.709 BT.709, Limited (Broadcast) & Full Range (PC)
+- **Core / CLI / Tests**: Blood `0.0.25` (`src_blood/*.blood`, `package.blood`)
+- **Native Engines**: C11 / C++17 (`src_blood/native/ls_host.cpp`, `audio_dsp_engine.cpp`, `src/encoders/ffmpeg_bridge.c`, `src/platform/windows/*.c/*.cpp`, `src/ui/imgui_bridge.cpp`)
+- **Capture APIs**: DXGI 1.2 Desktop Duplication, Windows.Graphics.Capture (WGC), D3D11/D3D12 Game Hook DLL, WASAPI Loopback & Per-Process Audio
+- **Video Encoders**: Intel QSV, NVIDIA NVENC, AMD AMF, Intel Media SDK, Windows Media Foundation (WMF), OpenH264, `libx264`, MJPEG
+- **Audio Codec**: AAC-LC (192 kbps, 48 kHz stereo) + optional standalone `_system.wav`
+- **Containers**: MKV, MP4, MOV, WebM, WMV, FLV, F4V, M2TS
 
 ---
 
 ## 📄 License
- 
+
 LifeScreen is free and open-source software licensed under the **[GNU General Public License v3.0 (GPL-3.0)](LICENSE)**.
 
 <div align="center">
-  <sub>Engineered with precision in Zig & C++ for gamers, creators, and professionals.</sub>
+  <sub>Built with Blood 0.0.25 & C/C++ for gamers, creators, and streamers.</sub>
 </div>
