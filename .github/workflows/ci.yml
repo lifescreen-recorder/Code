@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: 'Release Tag (e.g. v0.1.1)'
+        description: 'Release Tag (e.g. v0.1.6)'
         required: false
         default: ''
 
@@ -18,9 +18,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # =========================================================================
-  # 1. WINDOWS BUILD & PACKAGING (Installer + Portable Zip)
-  # =========================================================================
   build-windows:
     name: Windows x64 Build & Packaging
     runs-on: windows-latest
@@ -30,10 +27,32 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Setup Zig Compiler
-        uses: mlugg/setup-zig@v2
-        with:
-          version: 0.17.0
+      - name: Setup Blood Compiler
+        run: |
+          $ver = "0.0.25"
+          $zip = "blood-$ver-windows-x86_64.zip"
+          $url = "https://github.com/anomalyco/blood/releases/download/v$ver/$zip"
+          curl.exe --fail --location --retry 3 --output $zip $url
+          if ($LASTEXITCODE -ne 0) { throw "Failed to download Blood $ver" }
+          $dest = "$env:USERPROFILE\.blood"
+          New-Item -ItemType Directory -Path $dest -Force | Out-Null
+          Expand-Archive -Path $zip -DestinationPath $dest -Force
+          Remove-Item $zip -Force
+          $bloodBin = (Get-ChildItem -Path $dest -Recurse -Filter "blood.exe" | Select-Object -First 1).DirectoryName
+          if (-not $bloodBin) { throw "blood.exe not found after extracting archive" }
+          echo "$bloodBin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Setup Clang
+        run: |
+          $clang = Get-Command clang.exe -ErrorAction SilentlyContinue
+          if (-not $clang) {
+            choco install llvm --no-progress -y
+            $llvmBin = "C:\Program Files\LLVM\bin"
+            echo "$llvmBin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+            echo "BLOOD_CC=$llvmBin\clang.exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          } else {
+            echo "BLOOD_CC=$($clang.Source)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          }
 
       - name: Cache FFmpeg Runtime DLLs
         id: cache-ffmpeg
@@ -53,7 +72,6 @@ jobs:
           )
           $ok = $false
           foreach ($item in $urls) {
-            Write-Host "Downloading $($item.url)..."
             curl.exe --fail --location --connect-timeout 15 --max-time 120 --retry 2 --output $item.file $item.url
             if ($LASTEXITCODE -eq 0 -and (Test-Path $item.file)) {
               7z e $item.file -o"vendor\ffmpeg\bin" "*/bin/*.dll" -r -y | Out-Null
@@ -66,32 +84,36 @@ jobs:
             Remove-Item $item.file -Force -ErrorAction SilentlyContinue
           }
           if (-not $ok) { throw "Failed to download matching FFmpeg runtime DLLs (avcodec-63.dll)." }
-          Get-ChildItem vendor\ffmpeg\bin\*.dll | Select-Object Name, Length
 
-      - name: Run Unit Tests
+      - name: Check and Run Unit Tests
         run: |
-          zig build test --summary all
+          blood check
+          if ($LASTEXITCODE -ne 0) { throw "blood check failed" }
+          blood test --engine vm
+          if ($LASTEXITCODE -ne 0) { throw "blood test failed" }
 
-      - name: Build LifeScreen (ReleaseFast)
+      - name: Build LifeScreen (Blood Release)
         run: |
-          zig build -Doptimize=ReleaseFast
+          New-Item -ItemType Directory -Path blood-out\bin -Force | Out-Null
+          blood build --release -o blood-out\bin\lifescreen.exe
+          if ($LASTEXITCODE -ne 0) { throw "blood build failed" }
+          $clangxx = Join-Path (Split-Path $env:BLOOD_CC) "clang++.exe"
+          & $clangxx -shared -O2 -std=c++17 -I src\platform\windows\hook src\platform\windows\hook\hook_main.cpp -o blood-out\bin\lifescreen_hook64.dll -ld3d11 -ld3d12 -ldxgi -lkernel32 -luser32 -lgdi32
+          if ($LASTEXITCODE -ne 0) { throw "hook dll build failed" }
           foreach ($pat in @("avcodec-*.dll", "avformat-*.dll", "avutil-*.dll", "swresample-*.dll", "swscale-*.dll")) {
-            Copy-Item "vendor\ffmpeg\bin\$pat" zig-out\bin\ -Force
+            Copy-Item "vendor\ffmpeg\bin\$pat" blood-out\bin\ -Force
           }
-          if (-not (Test-Path zig-out\bin\resources)) { New-Item -ItemType Directory -Path zig-out\bin\resources }
-          Copy-Item resources\* zig-out\bin\resources\ -Force
+          if (-not (Test-Path blood-out\bin\resources)) { New-Item -ItemType Directory -Path blood-out\bin\resources | Out-Null }
+          Copy-Item resources\* blood-out\bin\resources\ -Force
+          if (Test-Path resources\lifescreen_vulkan_layer.json) {
+            Copy-Item resources\lifescreen_vulkan_layer.json blood-out\bin\ -Force
+          }
 
       - name: Package Windows Artifacts (Installer & Portable Zip)
         run: |
-          New-Item -ItemType Directory -Path dist -Force
-
-          # 1. Sign application executable with Publisher Certificate
-          powershell -ExecutionPolicy Bypass -File installer\sign_binaries.ps1 -FilePath zig-out\bin\lifescreen.exe
-
-          # 2. Portable Zip
-          Compress-Archive -Path zig-out\bin\* -DestinationPath dist\lifescreen-windows-x64-portable.zip -Force
-
-          # 3. Build Inno Setup Installer (keep only languages installed on runner)
+          New-Item -ItemType Directory -Path dist -Force | Out-Null
+          powershell -ExecutionPolicy Bypass -File installer\sign_binaries.ps1 -FilePath blood-out\bin\lifescreen.exe
+          Compress-Archive -Path blood-out\bin\* -DestinationPath dist\lifescreen-windows-x64-portable.zip -Force
           $isccDir = "C:\Program Files (x86)\Inno Setup 6"
           if (-not (Test-Path "$isccDir\ISCC.exe")) {
             choco install innosetup --no-progress -y
@@ -103,8 +125,6 @@ jobs:
               $islFile = Join-Path "$isccDir\Languages" $Matches[1]
               if (Test-Path $islFile) {
                 $line
-              } else {
-                Write-Host "Skipping unavailable Inno Setup language file: $($Matches[1])"
               }
             } else {
               $line
@@ -116,8 +136,6 @@ jobs:
           if (-not (Test-Path "dist\lifescreen-windows-x64-installer.exe")) {
             throw "Installer exe was not created: dist\lifescreen-windows-x64-installer.exe"
           }
-
-          # 4. Sign Installer with Publisher Certificate (Baneronetwo)
           powershell -ExecutionPolicy Bypass -File installer\sign_binaries.ps1 -FilePath dist\lifescreen-windows-x64-installer.exe
 
       - name: Upload Windows Artifacts
@@ -129,9 +147,6 @@ jobs:
             dist/lifescreen-windows-x64-portable.zip
           retention-days: 14
 
-  # =========================================================================
-  # 2. LINUX BUILD & PACKAGING (x64: .tar.gz, .deb, .rpm)
-  # =========================================================================
   build-linux:
     name: Linux x64 Build & Packages
     runs-on: ubuntu-latest
@@ -139,56 +154,55 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Zig Compiler
-        uses: mlugg/setup-zig@v2
-        with:
-          version: 0.17.0
-
-      - name: Install Packaging Tools
+      - name: Install Build and Packaging Tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y alien rpm
+          sudo apt-get install -y clang alien rpm curl
 
-      - name: Check Zig Syntax & Formatter
+      - name: Setup Blood Compiler
         run: |
-          zig fmt --check src/root.zig src/main.zig
+          VER="0.0.25"
+          ARCHIVE="blood-${VER}-linux-x86_64.tar.gz"
+          curl -fsSL -o "$ARCHIVE" "https://github.com/anomalyco/blood/releases/download/v${VER}/${ARCHIVE}"
+          mkdir -p "$HOME/.blood"
+          tar -xzf "$ARCHIVE" -C "$HOME/.blood"
+          rm -f "$ARCHIVE"
+          BLOOD_BIN="$(dirname "$(find "$HOME/.blood" -name blood -type f | head -n 1)")"
+          echo "$BLOOD_BIN" >> "$GITHUB_PATH"
+          echo "BLOOD_CC=$(command -v clang)" >> "$GITHUB_ENV"
 
-      - name: Run Unit Tests
+      - name: Check and Run Unit Tests
         run: |
-          zig build test --summary all
+          blood check
+          blood test --engine vm
 
-      - name: Build LifeScreen Linux (ReleaseFast)
+      - name: Build LifeScreen Linux (Blood Release)
         run: |
-          zig build -Doptimize=ReleaseFast
+          mkdir -p blood-out/bin
+          blood build --release -o blood-out/bin/lifescreen
 
       - name: Package Linux Artifacts (tar.gz, deb, rpm)
         run: |
           mkdir -p dist
-
-          # 1. Portable tar.gz
-          tar -czvf dist/lifescreen-linux-x64.tar.gz -C zig-out/bin lifescreen
-
-          # 2. Debian / Ubuntu .deb package
+          APP_VER="$(cat VERSION | tr -d 'v \r\n')"
+          tar -czvf dist/lifescreen-linux-x64.tar.gz -C blood-out/bin lifescreen
           mkdir -p deb-pkg/DEBIAN
           mkdir -p deb-pkg/usr/bin
           mkdir -p deb-pkg/usr/share/applications
           mkdir -p deb-pkg/usr/share/icons/hicolor/256x256/apps
           mkdir -p deb-pkg/usr/share/lifescreen/resources
-
-          cp zig-out/bin/lifescreen deb-pkg/usr/bin/
+          cp blood-out/bin/lifescreen deb-pkg/usr/bin/
           if [ -d "resources" ]; then cp -r resources/* deb-pkg/usr/share/lifescreen/resources/ 2>/dev/null || true; fi
           if [ -f "resources/icon.png" ]; then cp resources/icon.png deb-pkg/usr/share/icons/hicolor/256x256/apps/lifescreen.png 2>/dev/null || true; fi
-
-          cat << 'EOF' > deb-pkg/DEBIAN/control
+          cat << EOF > deb-pkg/DEBIAN/control
           Package: lifescreen
-          Version: 0.1.0
+          Version: ${APP_VER}
           Section: video
           Priority: optional
           Architecture: amd64
           Maintainer: lifescreen-recorder <contact@lifescreen.app>
           Description: High performance screen, window, and game recorder.
           EOF
-
           cat << 'EOF' > deb-pkg/usr/share/applications/lifescreen.desktop
           [Desktop Entry]
           Name=LifeScreen
@@ -199,11 +213,8 @@ jobs:
           Type=Application
           Categories=AudioVideo;Recorder;
           EOF
-
           chmod 755 deb-pkg/usr/bin/lifescreen
           dpkg-deb --build --root-owner-group deb-pkg dist/lifescreen-linux-x64.deb
-
-          # 3. Fedora / RHEL / openSUSE .rpm package
           sudo alien -r --to-rpm --scripts dist/lifescreen-linux-x64.deb
           mv lifescreen*.rpm dist/lifescreen-linux-x64.rpm || true
 
@@ -214,9 +225,6 @@ jobs:
           path: dist/lifescreen-linux-x64.*
           retention-days: 14
 
-  # =========================================================================
-  # 3. MACOS BUILD & PACKAGING (Apple Silicon: .tar.gz)
-  # =========================================================================
   build-macos:
     name: macOS (Apple Silicon) Build & Test
     runs-on: macos-latest
@@ -224,23 +232,31 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Zig Compiler
-        uses: mlugg/setup-zig@v2
-        with:
-          version: 0.17.0
-
-      - name: Run Unit Tests
+      - name: Setup Blood Compiler
         run: |
-          zig build test --summary all
+          VER="0.0.25"
+          ARCHIVE="blood-${VER}-macos-arm64.tar.gz"
+          curl -fsSL -o "$ARCHIVE" "https://github.com/anomalyco/blood/releases/download/v${VER}/${ARCHIVE}"
+          mkdir -p "$HOME/.blood"
+          tar -xzf "$ARCHIVE" -C "$HOME/.blood"
+          rm -f "$ARCHIVE"
+          BLOOD_BIN="$(dirname "$(find "$HOME/.blood" -name blood -type f | head -n 1)")"
+          echo "$BLOOD_BIN" >> "$GITHUB_PATH"
 
-      - name: Build LifeScreen macOS (ReleaseFast)
+      - name: Check and Run Unit Tests
         run: |
-          zig build -Doptimize=ReleaseFast
+          blood check
+          blood test --engine vm
+
+      - name: Build LifeScreen macOS (Blood Release)
+        run: |
+          mkdir -p blood-out/bin
+          blood build --release -o blood-out/bin/lifescreen
 
       - name: Package macOS Release Artifact
         run: |
           mkdir -p dist
-          tar -czvf dist/lifescreen-macos-arm64.tar.gz -C zig-out/bin lifescreen
+          tar -czvf dist/lifescreen-macos-arm64.tar.gz -C blood-out/bin lifescreen
 
       - name: Upload macOS Artifact
         uses: actions/upload-artifact@v4
@@ -249,9 +265,6 @@ jobs:
           path: dist/lifescreen-macos-arm64.tar.gz
           retention-days: 14
 
-  # =========================================================================
-  # 4. GITHUB RELEASE AUTOMATION (Triggered on v* tag)
-  # =========================================================================
   release:
     name: Publish Multi-Platform GitHub Release
     needs: [build-windows, build-linux, build-macos]
@@ -271,10 +284,9 @@ jobs:
           elif [ -n "${{ inputs.tag_name }}" ]; then
             TAG="${{ inputs.tag_name }}"
           else
-            TAG="v$(cat VERSION 2>/dev/null || echo '0.1.1' | tr -d 'v \r\n')"
+            TAG="v$(cat VERSION 2>/dev/null || echo '0.1.5' | tr -d 'v \r\n')"
           fi
           echo "tag=$TAG" >> $GITHUB_OUTPUT
-          echo "Target tag: $TAG"
 
       - name: Download All Artifacts
         uses: actions/download-artifact@v4
@@ -287,7 +299,6 @@ jobs:
           find ./temp-artifacts -type f \( -name "*.exe" -o -name "*.zip" -o -name "*.tar.gz" -o -name "*.deb" -o -name "*.rpm" \) -exec cp {} ./release-artifacts/ \;
           cd ./release-artifacts
           sha256sum * > sha256_checksums.txt
-          ls -la
 
       - name: Create / Update GitHub Release
         uses: softprops/action-gh-release@v2

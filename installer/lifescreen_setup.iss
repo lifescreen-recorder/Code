@@ -1,6 +1,3 @@
-; LifeScreen Recorder - Modern Windows Installer Script
-; Styled for LifeScreen by Baneronetwo (BANSAFAn)
-
 #define MyAppName "LifeScreen Recorder"
 #define MyAppVersion "0.1.5"
 #define MyAppPublisher "Baneronetwo (BANSAFAn)"
@@ -24,12 +21,8 @@ OutputDir=..\dist
 OutputBaseFilename=lifescreen-windows-x64-installer
 SetupIconFile=..\resources\icon.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
-
-; High-res sleek branding graphics
 WizardImageFile=..\resources\installer_banner.bmp
 WizardSmallImageFile=..\resources\installer_small.bmp
-
-; Modern compression
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
@@ -41,8 +34,6 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
-
-; Authenticode and Windows Explorer Version Properties
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription=LifeScreen Recorder Installer
 VersionInfoVersion={#MyAppVersion}.0
@@ -70,7 +61,7 @@ Name: "hebrew"; MessagesFile: "compiler:Languages\Hebrew.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
 [Files]
-Source: "..\zig-out\bin\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\blood-out\bin\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
@@ -95,56 +86,36 @@ var
   MutedText: TColor;
 begin
   DarkMode := 1;
-  // DWMWA_USE_IMMERSIVE_DARK_MODE = 20 on Windows 10 (20H1+) and Windows 11
   DwmSetWindowAttribute(WizardForm.Handle, 20, DarkMode, 4);
-
-  // LifeScreen brand palette (Delphi BGR format)
-  DarkBg := $140E0B;   // #0B0E14
-  CardBg := $1E1511;   // #11151E
-  CyanText := $E9A50E; // #0EA5E9
-  MutedText := $B8A394;// #94A3B8
-
+  DarkBg := $140E0B;
+  CardBg := $1E1511;
+  CyanText := $E9A50E;
+  MutedText := $B8A394;
   WizardForm.Color := DarkBg;
   WizardForm.Font.Name := 'Segoe UI';
-
-  // Header Panel
   WizardForm.MainPanel.Color := CardBg;
   WizardForm.PageNameLabel.Font.Color := CyanText;
   WizardForm.PageNameLabel.Font.Style := [fsBold];
   WizardForm.PageDescriptionLabel.Font.Color := MutedText;
-
-  // Inner Page
   WizardForm.InnerPage.Color := DarkBg;
-
-  // Welcome Page
   WizardForm.WelcomePage.Color := DarkBg;
   WizardForm.WelcomeLabel1.Font.Color := CyanText;
   WizardForm.WelcomeLabel1.Font.Style := [fsBold];
   WizardForm.WelcomeLabel2.Font.Color := clWhite;
-
-  // Finished Page
   WizardForm.FinishedPage.Color := DarkBg;
   WizardForm.FinishedHeadingLabel.Font.Color := CyanText;
   WizardForm.FinishedHeadingLabel.Font.Style := [fsBold];
   WizardForm.FinishedLabel.Font.Color := clWhite;
-
-  // Directory Selection
   WizardForm.SelectDirLabel.Font.Color := clWhite;
   WizardForm.SelectDirBrowseLabel.Font.Color := MutedText;
   WizardForm.DiskSpaceLabel.Font.Color := MutedText;
   WizardForm.DirEdit.Color := CardBg;
   WizardForm.DirEdit.Font.Color := clWhite;
-
-  // Tasks Selection
   WizardForm.SelectTasksLabel.Font.Color := clWhite;
   WizardForm.TasksList.Color := CardBg;
   WizardForm.TasksList.Font.Color := clWhite;
-
-  // Progress Page
   WizardForm.StatusLabel.Font.Color := CyanText;
   WizardForm.FilenameLabel.Font.Color := MutedText;
-
-  // Clean UI: Remove legacy 3D bevel borders
   WizardForm.Bevel.Visible := False;
   WizardForm.BeveledLabel.Visible := False;
 end;
@@ -158,4 +129,3 @@ procedure CurPageChanged(CurPageID: Integer);
 begin
   ApplyDarkTheme();
 end;
-

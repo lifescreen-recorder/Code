@@ -8,6 +8,18 @@ pub enum Language {
     De,
     Fr,
     Pl,
+    PtBr,
+    ZhTw,
+    Ja,
+    Ko,
+    RoMd,
+    Ro,
+    Es,
+    Nb,
+    EnGb,
+    Hi,
+    Ar,
+    He,
 }
 
 pub fn lang_code(lang: Language) -> str {
@@ -18,23 +30,49 @@ pub fn lang_code(lang: Language) -> str {
         Language.De => "de",
         Language.Fr => "fr",
         Language.Pl => "pl",
+        Language.PtBr => "pt-BR",
+        Language.ZhTw => "zh-TW",
+        Language.Ja => "ja",
+        Language.Ko => "ko",
+        Language.RoMd => "ro-MD",
+        Language.Ro => "ro",
+        Language.Es => "es",
+        Language.Nb => "nb",
+        Language.EnGb => "en-GB",
+        Language.Hi => "hi",
+        Language.Ar => "ar",
+        Language.He => "he",
     }
 }
 
 pub fn lang_display_name(lang: Language) -> str {
     match lang {
-        Language.En => "English",
+        Language.En => "English (US)",
         Language.Uk => "Українська",
         Language.Zh => "中文 (简体)",
         Language.De => "Deutsch",
         Language.Fr => "Français",
         Language.Pl => "Polski",
+        Language.PtBr => "Português (Brasil)",
+        Language.ZhTw => "中文 (繁體)",
+        Language.Ja => "日本語",
+        Language.Ko => "한국어",
+        Language.RoMd => "Română (Moldova)",
+        Language.Ro => "Română",
+        Language.Es => "Español",
+        Language.Nb => "Norsk",
+        Language.EnGb => "English (UK)",
+        Language.Hi => "हिन्दी",
+        Language.Ar => "العربية",
+        Language.He => "עברית",
     }
 }
 
 pub fn lang_from_code(code: str) -> Language {
     if code.starts_with("uk") {
         Language.Uk
+    } else if code.starts_with("zh-TW") || code.starts_with("zh-HK") || code.starts_with("zh-Hant") {
+        Language.ZhTw
     } else if code.starts_with("zh") {
         Language.Zh
     } else if code.starts_with("de") {
@@ -43,9 +81,35 @@ pub fn lang_from_code(code: str) -> Language {
         Language.Fr
     } else if code.starts_with("pl") {
         Language.Pl
+    } else if code.starts_with("pt") {
+        Language.PtBr
+    } else if code.starts_with("ja") {
+        Language.Ja
+    } else if code.starts_with("ko") {
+        Language.Ko
+    } else if code.starts_with("ro-MD") || code.starts_with("mo") {
+        Language.RoMd
+    } else if code.starts_with("ro") {
+        Language.Ro
+    } else if code.starts_with("es") {
+        Language.Es
+    } else if code.starts_with("nb") || code.starts_with("no") || code.starts_with("nn") {
+        Language.Nb
+    } else if code.starts_with("en-GB") {
+        Language.EnGb
+    } else if code.starts_with("hi") {
+        Language.Hi
+    } else if code.starts_with("ar") {
+        Language.Ar
+    } else if code.starts_with("he") || code.starts_with("iw") {
+        Language.He
     } else {
         Language.En
     }
+}
+
+pub fn lang_count() -> u64 {
+    18
 }
 
 @derive(Copy, Eq)
@@ -70,12 +134,26 @@ pub fn plural_category_uk(n: u64) -> PluralCategory {
 test "language mapping and display names" {
     assert lang_from_code("uk-UA") == Language.Uk
     assert lang_from_code("zh-CN") == Language.Zh
+    assert lang_from_code("zh-TW") == Language.ZhTw
     assert lang_from_code("de") == Language.De
     assert lang_from_code("fr_FR") == Language.Fr
     assert lang_from_code("pl") == Language.Pl
+    assert lang_from_code("pt-BR") == Language.PtBr
+    assert lang_from_code("ja") == Language.Ja
+    assert lang_from_code("ko") == Language.Ko
+    assert lang_from_code("ro-MD") == Language.RoMd
+    assert lang_from_code("ro") == Language.Ro
+    assert lang_from_code("es") == Language.Es
+    assert lang_from_code("nb") == Language.Nb
+    assert lang_from_code("en-GB") == Language.EnGb
+    assert lang_from_code("hi") == Language.Hi
+    assert lang_from_code("ar") == Language.Ar
+    assert lang_from_code("he") == Language.He
     assert lang_from_code("unknown") == Language.En
     assert lang_code(Language.Uk) == "uk"
-    assert lang_display_name(Language.En) == "English"
+    assert lang_code(Language.PtBr) == "pt-BR"
+    assert lang_display_name(Language.En) == "English (US)"
+    assert lang_count() == 18
 }
 
 test "ukrainian plural categories" {

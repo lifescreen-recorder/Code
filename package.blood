@@ -1,5 +1,5 @@
 Package {
-    name: "lifescreen_blood_full"
+    name: "lifescreen"
     version: "0.1.5"
     entry: "lifescreen_blood.main"
     ffi: Ffi {
@@ -26,14 +26,15 @@ Package {
                 "src/ui/imgui_bridge.cpp",
                 "src/platform/windows/camera_engine.cpp",
                 "src/platform/windows/screenshot_engine.cpp",
+                "src_blood/native/audio_dsp_engine.cpp",
                 "src_blood/native/ls_host.cpp",
-                "src_blood/native/qneo_fast.c",
-                "src_blood/native/qneo_transcode.c",
             ]
             include_dirs: [
                 "src/encoders",
                 "src/platform/windows",
+                "src/platform/windows/hook",
                 "src/ui",
+                "src_blood/native",
                 "vendor/ffmpeg/include",
                 "vendor/dcimgui",
                 "vendor/dcimgui/backends",
@@ -71,6 +72,24 @@ Package {
                 "advapi32",
                 "bcrypt",
             ]
+        }
+        linux: Link {
+            c_sources: [
+                "src/encoders/ffmpeg_bridge_posix.c",
+                "src_blood/native/ls_host_posix.c",
+            ]
+            include_dirs: ["src/encoders"]
+            c_flags: ["-O2"]
+            libs: ["m", "pthread"]
+        }
+        macos: Link {
+            c_sources: [
+                "src/encoders/ffmpeg_bridge_posix.c",
+                "src_blood/native/ls_host_posix.c",
+            ]
+            include_dirs: ["src/encoders"]
+            c_flags: ["-O2"]
+            libs: ["m", "pthread"]
         }
     }
 }

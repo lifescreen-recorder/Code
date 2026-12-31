@@ -1,27 +1,23 @@
-# Zig build outputs
+.blood/
+blood-out/
 .zig-cache/
 zig-out/
-
-# Compiler and IDE artifacts
+dist/
+dist_blood/
 *.obj
 *.pdb
 *.ilk
 *.exp
 *.log
+*.exe
+*.qneo
 imgui.ini
-
-# Large FFmpeg runtime binaries (>100MB, keep include/ and lib/ for compiling)
 vendor/ffmpeg/bin/
-
-# Video recordings & audio dumps
 *.mkv
 *.mp4
 *.mov
 *.wav
 test_screen_recording.*
-
-# Release Bot temporary files
 commits.txt
 pr_body.md
 *.tmp
-dist/

@@ -8,6 +8,7 @@
 #include <dxgi1_2.h>
 #include <mmdeviceapi.h>
 #include <audioclient.h>
+#include <endpointvolume.h>
 #include <functiondiscoverykeys_devpkey.h>
 #include <mmsystem.h>
 #include <atomic>
@@ -17,6 +18,7 @@
 #include <string>
 #include <cstring>
 #include <cstdio>
+#include <cstdlib>
 #include <cmath>
 #include <algorithm>
 #include <stdint.h>
@@ -25,33 +27,526 @@
 #include "imgui_bridge.h"
 #include "wgc_bridge.h"
 #include "process_audio.h"
+#include "hook_ipc.h"
+#include "audio_dsp_engine.h"
 
-extern "C" {
-    uint32_t qneo_fast_screen_w(void);
-    uint32_t qneo_fast_screen_h(void);
-    uint64_t qneo_fast_bgra_to_i420(const uint8_t* bgra, uint32_t w, uint32_t h, uint8_t* out_i420, size_t out_cap);
-    uint64_t qneo_fast_rle_encode(const uint8_t* in, size_t in_len, uint8_t* out, size_t out_cap);
-    uint64_t qneo_fast_tile_delta_encode(const uint8_t* prev, const uint8_t* curr, uint32_t w, uint32_t h, uint32_t tile, uint8_t* out, size_t out_cap, uint32_t* out_dirty);
-    int32_t qneo_fast_capture_bgra(uint8_t* out_bgra, uint32_t w, uint32_t h);
-    int32_t qneo_transcode_file_to_mp4(const char* qpath, const char* mpath);
-    int32_t qneo_transcode_file_to_mp4_ex(const char* qpath, const char* wav_path, const char* mpath);
+static constexpr uint32_t MIX_SAMPLE_RATE = 48000;
+static constexpr size_t MAX_AUDIO_SOURCES = 4;
+static constexpr int SOURCE_MIX_TRACK = 0;
+static constexpr uint64_t AUDIO_LEAD_LIMIT_FRAMES = 48000 / 2;
+static constexpr uint64_t AUDIO_GAP_FILL_FRAMES = 2400;
+static constexpr size_t AUDIO_BACKLOG_TRIM_FLOATS = 48000;
+static constexpr size_t AUDIO_BACKLOG_KEEP_FLOATS = 9600;
+static constexpr size_t FRAME_RING_CAP = 16;
+
+typedef HANDLE (WINAPI *AvSetMmThreadCharacteristicsAFn)(LPCSTR, LPDWORD);
+typedef BOOL (WINAPI *AvRevertMmThreadCharacteristicsFn)(HANDLE);
+
+static std::atomic<bool> g_avrt_loaded{false};
+static AvSetMmThreadCharacteristicsAFn g_av_set_mm = nullptr;
+static AvRevertMmThreadCharacteristicsFn g_av_revert_mm = nullptr;
+
+static HANDLE enter_mmcss(const char* task_name) {
+    if (!g_avrt_loaded.load(std::memory_order_acquire)) {
+        HMODULE mod = LoadLibraryA("avrt.dll");
+        if (mod) {
+            g_av_set_mm = reinterpret_cast<AvSetMmThreadCharacteristicsAFn>(GetProcAddress(mod, "AvSetMmThreadCharacteristicsA"));
+            g_av_revert_mm = reinterpret_cast<AvRevertMmThreadCharacteristicsFn>(GetProcAddress(mod, "AvRevertMmThreadCharacteristics"));
+        }
+        g_avrt_loaded.store(true, std::memory_order_release);
+    }
+    if (g_av_set_mm) {
+        DWORD idx = 0;
+        return g_av_set_mm(task_name, &idx);
+    }
+    return nullptr;
 }
 
-static void write_wav_header_48k(FILE* wf, uint32_t sample_rate, uint32_t data_bytes) {
-    uint8_t h[44];
-    uint32_t riff = data_bytes + 36;
-    uint32_t br = sample_rate * 4;
-    uint16_t ba = 4;
-    memcpy(h + 0, "RIFF", 4); memcpy(h + 4, &riff, 4);
-    memcpy(h + 8, "WAVE", 4); memcpy(h + 12, "fmt ", 4);
-    uint32_t s1 = 16; uint16_t pcm = 1, ch = 2, bps = 16;
-    memcpy(h + 16, &s1, 4); memcpy(h + 20, &pcm, 2); memcpy(h + 22, &ch, 2);
-    memcpy(h + 24, &sample_rate, 4); memcpy(h + 28, &br, 4);
-    memcpy(h + 32, &ba, 2); memcpy(h + 34, &bps, 2);
-    memcpy(h + 36, "data", 4); memcpy(h + 40, &data_bytes, 4);
-    fseek(wf, 0, SEEK_SET);
-    fwrite(h, 1, 44, wf);
+static void leave_mmcss(HANDLE h) {
+    if (h && g_av_revert_mm) {
+        g_av_revert_mm(h);
+    }
 }
+
+template <typename T>
+static inline T clamp_v(T v, T lo, T hi) {
+    return (v < lo) ? lo : ((v > hi) ? hi : v);
+}
+
+static uint64_t qpc_now_ns() {
+    static LARGE_INTEGER freq = {0};
+    if (freq.QuadPart == 0) {
+        QueryPerformanceFrequency(&freq);
+        if (freq.QuadPart == 0) return 0;
+    }
+    LARGE_INTEGER cnt;
+    QueryPerformanceCounter(&cnt);
+    return (uint64_t)(((double)cnt.QuadPart * 1000000000.0) / (double)freq.QuadPart);
+}
+
+static void sleep_precise_until(uint64_t target_ns) {
+    uint64_t now = qpc_now_ns();
+    if (now >= target_ns) return;
+    uint64_t remain_ns = target_ns - now;
+    if (remain_ns > 2000000ULL) {
+        Sleep((DWORD)((remain_ns - 1000000ULL) / 1000000ULL));
+    }
+    while (qpc_now_ns() < target_ns) {
+        SwitchToThread();
+    }
+}
+
+static std::string wide_to_utf8(const wchar_t* ws) {
+    if (!ws || !*ws) return {};
+    int n = WideCharToMultiByte(CP_UTF8, 0, ws, -1, nullptr, 0, nullptr, nullptr);
+    if (n <= 1) return {};
+    std::string out(n - 1, '\0');
+    WideCharToMultiByte(CP_UTF8, 0, ws, -1, &out[0], n, nullptr, nullptr);
+    return out;
+}
+
+static std::string get_config_dir() {
+    char buf[MAX_PATH] = {0};
+    DWORD n = GetEnvironmentVariableA("APPDATA", buf, MAX_PATH);
+    if (n > 0 && n < MAX_PATH - 32) {
+        std::string d = std::string(buf) + "\\LifeScreen";
+        SHCreateDirectoryExA(nullptr, d.c_str(), nullptr);
+        return d;
+    }
+    return ".";
+}
+
+static std::string get_config_path() {
+    return get_config_dir() + "\\config.json";
+}
+
+static const char* const LANG_CODES[18] = {
+    "en", "uk", "zh", "de", "fr", "pl",
+    "pt-BR", "zh-TW", "ja", "ko", "ro-MD", "ro",
+    "es", "nb", "en-GB", "hi", "ar", "he"
+};
+
+static int lang_index_from_code(const std::string& code) {
+    for (int i = 0; i < 18; i++) {
+        if (code == LANG_CODES[i]) return i;
+    }
+    if (code.rfind("pt", 0) == 0) return 6;
+    if (code.rfind("zh-TW", 0) == 0 || code.rfind("zh-HK", 0) == 0 || code.rfind("zh-Hant", 0) == 0) return 7;
+    if (code.rfind("zh", 0) == 0) return 2;
+    if (code.rfind("uk", 0) == 0) return 1;
+    if (code.rfind("de", 0) == 0) return 3;
+    if (code.rfind("fr", 0) == 0) return 4;
+    if (code.rfind("pl", 0) == 0) return 5;
+    if (code.rfind("ja", 0) == 0) return 8;
+    if (code.rfind("ko", 0) == 0) return 9;
+    if (code.rfind("mo", 0) == 0 || code.rfind("ro-MD", 0) == 0) return 10;
+    if (code.rfind("ro", 0) == 0) return 11;
+    if (code.rfind("es", 0) == 0) return 12;
+    if (code.rfind("nb", 0) == 0 || code.rfind("no", 0) == 0 || code.rfind("nn", 0) == 0) return 13;
+    if (code.rfind("en-GB", 0) == 0) return 14;
+    if (code.rfind("hi", 0) == 0) return 15;
+    if (code.rfind("ar", 0) == 0) return 16;
+    if (code.rfind("he", 0) == 0 || code.rfind("iw", 0) == 0) return 17;
+    return 0;
+}
+
+static bool detect_low_end_hardware() {
+    MEMORYSTATUSEX ms = {};
+    ms.dwLength = sizeof(ms);
+    uint64_t ram_gb = 8;
+    if (GlobalMemoryStatusEx(&ms)) {
+        ram_gb = ms.ullTotalPhys / (1024ULL * 1024ULL * 1024ULL);
+    }
+    SYSTEM_INFO si = {};
+    GetSystemInfo(&si);
+    return (ram_gb <= 6) || (si.dwNumberOfProcessors <= 4);
+}
+
+static std::string json_escape(const char* s) {
+    std::string out;
+    if (!s) return out;
+    for (; *s; s++) {
+        if (*s == '\\' || *s == '"') { out.push_back('\\'); out.push_back(*s); }
+        else if (*s == '\n') out += "\\n";
+        else if (*s == '\r') out += "\\r";
+        else out.push_back(*s);
+    }
+    return out;
+}
+
+static bool json_get_raw(const std::string& j, const char* key, std::string& val) {
+    std::string pat = std::string("\"") + key + "\"";
+    size_t pos = j.find(pat);
+    if (pos == std::string::npos) return false;
+    pos = j.find(':', pos + pat.size());
+    if (pos == std::string::npos) return false;
+    pos++;
+    while (pos < j.size() && (j[pos] == ' ' || j[pos] == '\t' || j[pos] == '\r' || j[pos] == '\n')) pos++;
+    if (pos >= j.size()) return false;
+    if (j[pos] == '"') {
+        pos++;
+        val.clear();
+        while (pos < j.size() && j[pos] != '"') {
+            if (j[pos] == '\\' && pos + 1 < j.size()) {
+                pos++;
+                if (j[pos] == 'n') val.push_back('\n');
+                else if (j[pos] == 'r') val.push_back('\r');
+                else val.push_back(j[pos]);
+            } else {
+                val.push_back(j[pos]);
+            }
+            pos++;
+        }
+        return true;
+    }
+    size_t end = pos;
+    while (end < j.size() && j[end] != ',' && j[end] != '}' && j[end] != '\n' && j[end] != '\r' && j[end] != ' ') end++;
+    val = j.substr(pos, end - pos);
+    return true;
+}
+
+static void save_config(const UiState& st) {
+    std::string path = get_config_path();
+    FILE* f = fopen(path.c_str(), "wb");
+    if (!f) return;
+    int li = clamp_v(st.language, 0, 17);
+    fprintf(f,
+        "{\n"
+        "  \"version\": 1,\n"
+        "  \"language\": \"%s\",\n"
+        "  \"output_dir\": \"%s\",\n"
+        "  \"target_fps\": %d,\n"
+        "  \"quality_cqp\": %d,\n"
+        "  \"target_bitrate_kbps\": %u,\n"
+        "  \"encoder_choice\": %d,\n"
+        "  \"encoder_backend\": %d,\n"
+        "  \"video_codec\": %d,\n"
+        "  \"rate_control\": %d,\n"
+        "  \"container_format\": %d,\n"
+        "  \"output_resolution\": %d,\n"
+        "  \"color_range\": %d,\n"
+        "  \"keyframe_interval_secs\": %d,\n"
+        "  \"capture_cursor\": %s,\n"
+        "  \"low_end_mode\": %s,\n"
+        "  \"show_overlay_indicator\": %s,\n"
+        "  \"hotkey_start_stop_preset\": %d,\n"
+        "  \"record_system_audio\": %s,\n"
+        "  \"record_microphone\": %s,\n"
+        "  \"record_system_audio2\": %s,\n"
+        "  \"record_microphone2\": %s,\n"
+        "  \"system_volume\": %.3f,\n"
+        "  \"mic_volume\": %.3f,\n"
+        "  \"system_volume2\": %.3f,\n"
+        "  \"mic_volume2\": %.3f,\n"
+        "  \"separate_audio_tracks\": %s,\n"
+        "  \"save_separate_audio_file\": %s,\n"
+        "  \"mic_noise_suppression\": %s,\n"
+        "  \"mic_ns_mode\": %d,\n"
+        "  \"mic_ns_strength\": %.3f,\n"
+        "  \"mic_compressor\": %s,\n"
+        "  \"mic_comp_amount\": %.3f,\n"
+        "  \"mic_gain_db\": %.3f,\n"
+        "  \"sys_audio_mode\": %d,\n"
+        "  \"sys_clarity_filter\": %s,\n"
+        "  \"sys_compressor\": %s,\n"
+        "  \"sys_comp_amount\": %.3f,\n"
+        "  \"sys_gain_db\": %.3f,\n"
+        "  \"stream_service\": %d,\n"
+        "  \"stream_url\": \"%s\",\n"
+        "  \"stream_record_local\": %s,\n"
+        "  \"stream_bitrate_kbps\": %d\n"
+        "}\n",
+        LANG_CODES[li],
+        json_escape(st.output_dir).c_str(),
+        st.target_fps,
+        st.quality_cqp,
+        st.target_bitrate_kbps,
+        st.encoder_choice,
+        st.encoder_backend,
+        st.video_codec,
+        st.rate_control,
+        st.container_format,
+        st.output_resolution,
+        st.color_range,
+        st.keyframe_interval_secs,
+        st.capture_cursor ? "true" : "false",
+        st.low_end_mode ? "true" : "false",
+        st.show_overlay_indicator ? "true" : "false",
+        st.hotkey_start_stop_preset,
+        st.record_system_audio ? "true" : "false",
+        st.record_microphone ? "true" : "false",
+        st.record_system_audio2 ? "true" : "false",
+        st.record_microphone2 ? "true" : "false",
+        st.system_volume,
+        st.mic_volume,
+        st.system_volume2,
+        st.mic_volume2,
+        st.separate_audio_tracks ? "true" : "false",
+        st.save_separate_audio_file ? "true" : "false",
+        st.mic_noise_suppression ? "true" : "false",
+        st.mic_ns_mode,
+        st.mic_ns_strength,
+        st.mic_compressor ? "true" : "false",
+        st.mic_comp_amount,
+        st.mic_gain_db,
+        st.sys_audio_mode,
+        st.sys_clarity_filter ? "true" : "false",
+        st.sys_compressor ? "true" : "false",
+        st.sys_comp_amount,
+        st.sys_gain_db,
+        st.stream_service,
+        json_escape(st.stream_url).c_str(),
+        st.stream_record_local ? "true" : "false",
+        st.stream_bitrate_kbps
+    );
+    fclose(f);
+}
+
+static void load_config(UiState& st) {
+    std::string path = get_config_path();
+    FILE* f = fopen(path.c_str(), "rb");
+    if (!f) return;
+    fseek(f, 0, SEEK_END);
+    long sz = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    if (sz <= 0 || sz > 262144) { fclose(f); return; }
+    std::string j((size_t)sz, '\0');
+    fread(&j[0], 1, (size_t)sz, f);
+    fclose(f);
+
+    std::string v;
+    if (json_get_raw(j, "language", v)) st.language = lang_index_from_code(v);
+    if (json_get_raw(j, "output_dir", v) && !v.empty()) {
+        strncpy(st.output_dir, v.c_str(), sizeof(st.output_dir) - 1);
+    }
+    if (json_get_raw(j, "target_fps", v)) st.target_fps = clamp_v(atoi(v.c_str()), 10, 240);
+    if (json_get_raw(j, "quality_cqp", v)) st.quality_cqp = clamp_v(atoi(v.c_str()), 0, 51);
+    if (json_get_raw(j, "target_bitrate_kbps", v)) st.target_bitrate_kbps = (uint32_t)clamp_v(atoi(v.c_str()), 500, 200000);
+    if (json_get_raw(j, "encoder_choice", v)) st.encoder_choice = clamp_v(atoi(v.c_str()), 0, 7);
+    if (json_get_raw(j, "encoder_backend", v)) st.encoder_backend = clamp_v(atoi(v.c_str()), 0, 3);
+    if (json_get_raw(j, "video_codec", v)) st.video_codec = clamp_v(atoi(v.c_str()), 0, 3);
+    if (json_get_raw(j, "rate_control", v)) st.rate_control = clamp_v(atoi(v.c_str()), 0, 3);
+    if (json_get_raw(j, "container_format", v)) st.container_format = clamp_v(atoi(v.c_str()), 0, 7);
+    if (json_get_raw(j, "output_resolution", v)) st.output_resolution = clamp_v(atoi(v.c_str()), 0, 3);
+    if (json_get_raw(j, "color_range", v)) st.color_range = clamp_v(atoi(v.c_str()), 0, 1);
+    if (json_get_raw(j, "keyframe_interval_secs", v)) st.keyframe_interval_secs = clamp_v(atoi(v.c_str()), 1, 10);
+    if (json_get_raw(j, "capture_cursor", v)) st.capture_cursor = (v == "true");
+    if (json_get_raw(j, "low_end_mode", v)) st.low_end_mode = (v == "true");
+    if (json_get_raw(j, "show_overlay_indicator", v)) st.show_overlay_indicator = (v == "true");
+    if (json_get_raw(j, "hotkey_start_stop_preset", v)) st.hotkey_start_stop_preset = clamp_v(atoi(v.c_str()), 0, 3);
+    if (json_get_raw(j, "record_system_audio", v)) st.record_system_audio = (v == "true");
+    if (json_get_raw(j, "record_microphone", v)) st.record_microphone = (v == "true");
+    if (json_get_raw(j, "record_system_audio2", v)) st.record_system_audio2 = (v == "true");
+    if (json_get_raw(j, "record_microphone2", v)) st.record_microphone2 = (v == "true");
+    if (json_get_raw(j, "system_volume", v)) st.system_volume = clamp_v((float)atof(v.c_str()), 0.0f, 2.0f);
+    if (json_get_raw(j, "mic_volume", v)) st.mic_volume = clamp_v((float)atof(v.c_str()), 0.0f, 2.0f);
+    if (json_get_raw(j, "system_volume2", v)) st.system_volume2 = clamp_v((float)atof(v.c_str()), 0.0f, 2.0f);
+    if (json_get_raw(j, "mic_volume2", v)) st.mic_volume2 = clamp_v((float)atof(v.c_str()), 0.0f, 2.0f);
+    if (json_get_raw(j, "separate_audio_tracks", v)) st.separate_audio_tracks = (v == "true");
+    if (json_get_raw(j, "save_separate_audio_file", v)) st.save_separate_audio_file = (v == "true");
+    if (json_get_raw(j, "mic_noise_suppression", v)) st.mic_noise_suppression = (v == "true");
+    if (json_get_raw(j, "mic_ns_mode", v)) st.mic_ns_mode = clamp_v(atoi(v.c_str()), 0, 2);
+    if (json_get_raw(j, "mic_ns_strength", v)) st.mic_ns_strength = clamp_v((float)atof(v.c_str()), 0.0f, 1.0f);
+    if (json_get_raw(j, "mic_compressor", v)) st.mic_compressor = (v == "true");
+    if (json_get_raw(j, "mic_comp_amount", v)) st.mic_comp_amount = clamp_v((float)atof(v.c_str()), 0.0f, 1.0f);
+    if (json_get_raw(j, "mic_gain_db", v)) st.mic_gain_db = clamp_v((float)atof(v.c_str()), -24.0f, 24.0f);
+    if (json_get_raw(j, "sys_audio_mode", v)) st.sys_audio_mode = clamp_v(atoi(v.c_str()), 0, 2);
+    if (json_get_raw(j, "sys_clarity_filter", v)) st.sys_clarity_filter = (v == "true");
+    if (json_get_raw(j, "sys_compressor", v)) st.sys_compressor = (v == "true");
+    if (json_get_raw(j, "sys_comp_amount", v)) st.sys_comp_amount = clamp_v((float)atof(v.c_str()), 0.0f, 1.0f);
+    if (json_get_raw(j, "sys_gain_db", v)) st.sys_gain_db = clamp_v((float)atof(v.c_str()), -24.0f, 24.0f);
+    if (json_get_raw(j, "stream_service", v)) st.stream_service = clamp_v(atoi(v.c_str()), 0, 5);
+    if (json_get_raw(j, "stream_url", v)) strncpy(st.stream_url, v.c_str(), sizeof(st.stream_url) - 1);
+    if (json_get_raw(j, "stream_record_local", v)) st.stream_record_local = (v == "true");
+    if (json_get_raw(j, "stream_bitrate_kbps", v)) st.stream_bitrate_kbps = clamp_v(atoi(v.c_str()), 500, 50000);
+}
+
+struct WavWriter {
+    FILE* f = nullptr;
+    uint32_t sample_rate = 48000;
+    uint16_t channels = 2;
+    uint32_t data_bytes = 0;
+
+    bool create(const char* path, uint32_t sr, uint16_t ch) {
+        sample_rate = sr;
+        channels = ch;
+        data_bytes = 0;
+        f = fopen(path, "wb");
+        if (!f) return false;
+        write_header();
+        return true;
+    }
+
+    void write_header() {
+        if (!f) return;
+        uint8_t h[44];
+        uint32_t riff = data_bytes + 36;
+        uint16_t ba = channels * 2;
+        uint32_t br = sample_rate * ba;
+        uint32_t s1 = 16;
+        uint16_t pcm = 1;
+        uint16_t bps = 16;
+        memcpy(h + 0, "RIFF", 4);
+        memcpy(h + 4, &riff, 4);
+        memcpy(h + 8, "WAVE", 4);
+        memcpy(h + 12, "fmt ", 4);
+        memcpy(h + 16, &s1, 4);
+        memcpy(h + 20, &pcm, 2);
+        memcpy(h + 22, &channels, 2);
+        memcpy(h + 24, &sample_rate, 4);
+        memcpy(h + 28, &br, 4);
+        memcpy(h + 32, &ba, 2);
+        memcpy(h + 34, &bps, 2);
+        memcpy(h + 36, "data", 4);
+        memcpy(h + 40, &data_bytes, 4);
+        fseek(f, 0, SEEK_SET);
+        fwrite(h, 1, 44, f);
+    }
+
+    void write_samples_f32(const float* samples, size_t count) {
+        if (!f || !samples || count == 0) return;
+        int16_t tmp[2048];
+        size_t pos = 0;
+        while (pos < count) {
+            size_t chunk = std::min<size_t>(count - pos, 2048);
+            for (size_t i = 0; i < chunk; i++) {
+                float v = clamp_v(samples[pos + i], -1.0f, 1.0f);
+                tmp[i] = (int16_t)(v * 32767.0f);
+            }
+            size_t wr = fwrite(tmp, sizeof(int16_t), chunk, f);
+            data_bytes += (uint32_t)(wr * 2);
+            pos += chunk;
+            if (wr < chunk) break;
+        }
+    }
+
+    void close() {
+        if (!f) return;
+        write_header();
+        fflush(f);
+        fclose(f);
+        f = nullptr;
+    }
+};
+
+struct StereoFifo {
+    std::vector<float> buf;
+    size_t read_pos = 0;
+    size_t write_pos = 0;
+    size_t count = 0;
+
+    explicit StereoFifo(size_t cap = 65536) : buf(cap, 0.0f) {}
+
+    void reset() {
+        read_pos = 0;
+        write_pos = 0;
+        count = 0;
+    }
+
+    void write(const float* data, size_t n) {
+        size_t cap = buf.size();
+        for (size_t i = 0; i < n; i++) {
+            if (count == cap) {
+                read_pos = (read_pos + 1) % cap;
+                count--;
+            }
+            buf[write_pos] = data[i];
+            write_pos = (write_pos + 1) % cap;
+            count++;
+        }
+    }
+
+    void pad_zeros(size_t n) {
+        size_t cap = buf.size();
+        for (size_t i = 0; i < n; i++) {
+            if (count == cap) {
+                read_pos = (read_pos + 1) % cap;
+                count--;
+            }
+            buf[write_pos] = 0.0f;
+            write_pos = (write_pos + 1) % cap;
+            count++;
+        }
+    }
+
+    size_t read(float* out, size_t n) {
+        size_t cap = buf.size();
+        size_t take = std::min(n, count);
+        for (size_t i = 0; i < take; i++) {
+            out[i] = buf[read_pos];
+            read_pos = (read_pos + 1) % cap;
+            count--;
+        }
+        return take;
+    }
+
+    void discard(size_t n) {
+        size_t cap = buf.size();
+        size_t take = std::min(n, count);
+        read_pos = (read_pos + take) % cap;
+        count -= take;
+    }
+};
+
+struct LinearResampler {
+    double pos = 0.0;
+    float last_l = 0.0f;
+    float last_r = 0.0f;
+    bool initialized = false;
+
+    void reset() {
+        pos = 0.0;
+        last_l = 0.0f;
+        last_r = 0.0f;
+        initialized = false;
+    }
+
+    size_t process(const float* in, size_t in_len, uint32_t in_sr, float* out, size_t out_cap, uint32_t out_sr) {
+        size_t in_frames = in_len / 2;
+        if (in_frames == 0 || in_sr == 0 || out_sr == 0) return 0;
+        if (in_sr == out_sr) {
+            size_t take = std::min(in_len, out_cap) & ~(size_t)1;
+            memcpy(out, in, take * sizeof(float));
+            return take;
+        }
+        if (!initialized) {
+            last_l = in[0];
+            last_r = in[1];
+            initialized = true;
+        }
+        double step = (double)in_sr / (double)out_sr;
+        size_t out_idx = 0;
+        while (out_idx + 1 < out_cap) {
+            int64_t idx = (int64_t)std::floor(pos);
+            if (idx >= (int64_t)in_frames) break;
+            float frac = (float)(pos - (double)idx);
+            float l0, r0, l1, r1;
+            if (idx < 0) {
+                l0 = last_l;
+                r0 = last_r;
+                l1 = in[0];
+                r1 = in[1];
+            } else {
+                l0 = in[(size_t)idx * 2];
+                r0 = in[(size_t)idx * 2 + 1];
+                if ((size_t)idx + 1 < in_frames) {
+                    l1 = in[((size_t)idx + 1) * 2];
+                    r1 = in[((size_t)idx + 1) * 2 + 1];
+                } else {
+                    break;
+                }
+            }
+            out[out_idx++] = l0 + (l1 - l0) * frac;
+            out[out_idx++] = r0 + (r1 - r0) * frac;
+            pos += step;
+        }
+        pos -= (double)in_frames;
+        if (pos < -1.0) pos = -1.0;
+        last_l = in[(in_frames - 1) * 2];
+        last_r = in[(in_frames - 1) * 2 + 1];
+        return out_idx;
+    }
+};
 
 struct MonitorEntry {
     HMONITOR hmon;
@@ -70,31 +565,6 @@ struct AudioDevEntry {
     std::wstring id;
     std::string name;
 };
-
-static uint64_t qpc_now_ns() {
-    static LARGE_INTEGER freq = {0};
-    if (freq.QuadPart == 0) {
-        QueryPerformanceFrequency(&freq);
-        if (freq.QuadPart == 0) return 0;
-    }
-    LARGE_INTEGER cnt;
-    QueryPerformanceCounter(&cnt);
-    return (uint64_t)(((double)cnt.QuadPart * 1000000000.0) / (double)freq.QuadPart);
-}
-
-template <typename T>
-static inline T clamp_v(T v, T lo, T hi) {
-    return (v < lo) ? lo : ((v > hi) ? hi : v);
-}
-
-static std::string wide_to_utf8(const wchar_t* ws) {
-    if (!ws || !*ws) return {};
-    int n = WideCharToMultiByte(CP_UTF8, 0, ws, -1, nullptr, 0, nullptr, nullptr);
-    if (n <= 1) return {};
-    std::string out(n - 1, '\0');
-    WideCharToMultiByte(CP_UTF8, 0, ws, -1, &out[0], n, nullptr, nullptr);
-    return out;
-}
 
 static BOOL CALLBACK enum_mon_cb(HMONITOR hmon, HDC, LPRECT rc, LPARAM lp) {
     auto* list = reinterpret_cast<std::vector<MonitorEntry>*>(lp);
@@ -121,8 +591,7 @@ static BOOL CALLBACK enum_win_cb(HWND hwnd, LPARAM lp) {
     LONG ex = GetWindowLongW(hwnd, GWL_EXSTYLE);
     if (ex & WS_EX_TOOLWINDOW) return TRUE;
     wchar_t title[256];
-    int len = GetWindowTextW(hwnd, title, 256);
-    if (len <= 0) return TRUE;
+    if (GetWindowTextW(hwnd, title, 256) <= 0) return TRUE;
     RECT rc;
     GetWindowRect(hwnd, &rc);
     if ((rc.right - rc.left) < 100 || (rc.bottom - rc.top) < 80) return TRUE;
@@ -193,6 +662,70 @@ static std::vector<AudioDevEntry> list_audio_devices(EDataFlow flow) {
     return out;
 }
 
+static float get_device_peak(EDataFlow flow, const std::wstring& dev_id) {
+    IMMDeviceEnumerator* en = nullptr;
+    if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, __uuidof(IMMDeviceEnumerator), (void**)&en))) {
+        return 0.0f;
+    }
+    IMMDevice* dev = nullptr;
+    HRESULT hr = dev_id.empty()
+        ? en->GetDefaultAudioEndpoint(flow, eConsole, &dev)
+        : en->GetDevice(dev_id.c_str(), &dev);
+    en->Release();
+    if (FAILED(hr) || !dev) return 0.0f;
+    IAudioMeterInformation* meter = nullptr;
+    float peak = 0.0f;
+    if (SUCCEEDED(dev->Activate(__uuidof(IAudioMeterInformation), CLSCTX_ALL, nullptr, (void**)&meter)) && meter) {
+        meter->GetPeakValue(&peak);
+        meter->Release();
+    }
+    dev->Release();
+    return clamp_v(peak, 0.0f, 1.0f);
+}
+
+static bool inject_hook_dll(DWORD pid, const char* dll_path) {
+    if (pid == 0 || !dll_path || !*dll_path) return false;
+    DWORD access = PROCESS_CREATE_THREAD | PROCESS_QUERY_INFORMATION | PROCESS_VM_OPERATION | PROCESS_VM_WRITE | PROCESS_VM_READ;
+    HANDLE hp = OpenProcess(access, FALSE, pid);
+    if (!hp) return false;
+    HMODULE k32 = GetModuleHandleA("kernel32.dll");
+    FARPROC load_lib = k32 ? GetProcAddress(k32, "LoadLibraryA") : nullptr;
+    if (!load_lib) { CloseHandle(hp); return false; }
+    size_t len = strlen(dll_path) + 1;
+    void* remote = VirtualAllocEx(hp, nullptr, len, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    if (!remote) { CloseHandle(hp); return false; }
+    SIZE_T written = 0;
+    bool ok = WriteProcessMemory(hp, remote, dll_path, len, &written) && written >= len;
+    if (ok) {
+        HANDLE th = CreateRemoteThread(hp, nullptr, 0, reinterpret_cast<LPTHREAD_START_ROUTINE>(load_lib), remote, 0, nullptr);
+        if (th) {
+            ok = (WaitForSingleObject(th, 3000) == WAIT_OBJECT_0);
+            CloseHandle(th);
+        } else {
+            ok = false;
+        }
+    }
+    VirtualFreeEx(hp, remote, 0, MEM_RELEASE);
+    CloseHandle(hp);
+    return ok;
+}
+
+static bool window_uses_opengl(HWND hwnd) {
+    if (!hwnd) return false;
+    HDC hdc = GetDC(hwnd);
+    if (!hdc) return false;
+    int pf = GetPixelFormat(hdc);
+    bool gl = false;
+    if (pf > 0) {
+        PIXELFORMATDESCRIPTOR pfd = {};
+        if (DescribePixelFormat(hdc, pf, sizeof(pfd), &pfd) > 0) {
+            gl = (pfd.dwFlags & PFD_SUPPORT_OPENGL) != 0;
+        }
+    }
+    ReleaseDC(hwnd, hdc);
+    return gl;
+}
+
 struct DxgiCapture {
     ID3D11Device* device = nullptr;
     ID3D11DeviceContext* context = nullptr;
@@ -232,8 +765,7 @@ struct DxgiCapture {
             return false;
         }
         D3D_FEATURE_LEVEL fl;
-        UINT flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
-        HRESULT hr = D3D11CreateDevice(chosen_adapter, D3D_DRIVER_TYPE_UNKNOWN, nullptr, flags, nullptr, 0, D3D11_SDK_VERSION, &device, &fl, &context);
+        HRESULT hr = D3D11CreateDevice(chosen_adapter, D3D_DRIVER_TYPE_UNKNOWN, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, nullptr, 0, D3D11_SDK_VERSION, &device, &fl, &context);
         if (FAILED(hr)) {
             chosen_output->Release();
             chosen_adapter->Release();
@@ -306,6 +838,109 @@ struct DxgiCapture {
     }
 };
 
+struct GameCapture {
+    HANDLE map_handle = nullptr;
+    LifeScreenHookIpc* ipc = nullptr;
+    HANDLE frame_event = nullptr;
+    ID3D11Texture2D* shared_tex = nullptr;
+    uint64_t current_handle = 0;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    bool ok = false;
+
+    bool init(DWORD pid, ID3D11Device* device, uint32_t timeout_ms) {
+        if (pid == 0 || !device) return false;
+        char map_name[128];
+        char ev_name[128];
+        snprintf(map_name, sizeof(map_name), "%s%u", LIFESCREEN_IPC_MAP_PREFIX, (unsigned int)pid);
+        snprintf(ev_name, sizeof(ev_name), "%s%u", LIFESCREEN_IPC_EVENT_PREFIX, (unsigned int)pid);
+
+        map_handle = OpenFileMappingA(FILE_MAP_ALL_ACCESS, FALSE, map_name);
+        if (!map_handle) {
+            char exe_path[MAX_PATH] = {0};
+            GetModuleFileNameA(nullptr, exe_path, MAX_PATH);
+            char* slash = strrchr(exe_path, '\\');
+            std::string dll_path = "lifescreen_hook64.dll";
+            if (slash) {
+                slash[1] = '\0';
+                dll_path = std::string(exe_path) + "lifescreen_hook64.dll";
+            }
+            if (!inject_hook_dll(pid, dll_path.c_str())) {
+                return false;
+            }
+            Sleep(200);
+            map_handle = OpenFileMappingA(FILE_MAP_ALL_ACCESS, FALSE, map_name);
+        }
+        if (!map_handle) return false;
+        ipc = reinterpret_cast<LifeScreenHookIpc*>(MapViewOfFile(map_handle, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(LifeScreenHookIpc)));
+        if (!ipc) { destroy(); return false; }
+        frame_event = OpenEventA(SYNCHRONIZE, FALSE, ev_name);
+        if (!frame_event) { destroy(); return false; }
+        ipc->recording = true;
+
+        uint64_t start_ms = qpc_now_ns() / 1000000ULL;
+        while (!(ipc->shared_handle != 0 && ipc->active)) {
+            if ((qpc_now_ns() / 1000000ULL) - start_ms >= timeout_ms) {
+                destroy();
+                return false;
+            }
+            Sleep(10);
+        }
+        if (!reopen_shared(device)) {
+            destroy();
+            return false;
+        }
+        ok = true;
+        return true;
+    }
+
+    bool reopen_shared(ID3D11Device* device) {
+        if (!ipc || ipc->shared_handle == 0 || !device) return false;
+        if (shared_tex) { shared_tex->Release(); shared_tex = nullptr; }
+        HANDLE sh = reinterpret_cast<HANDLE>((uintptr_t)ipc->shared_handle);
+        if (FAILED(device->OpenSharedResource(sh, __uuidof(ID3D11Texture2D), (void**)&shared_tex)) || !shared_tex) {
+            return false;
+        }
+        current_handle = ipc->shared_handle;
+        width = ipc->width;
+        height = ipc->height;
+        return (width > 0 && height > 0);
+    }
+
+    ID3D11Texture2D* acquire(ID3D11Device* device, uint32_t timeout_ms) {
+        if (!ok || !frame_event || !ipc) return nullptr;
+        if (WaitForSingleObject(frame_event, timeout_ms) != WAIT_OBJECT_0) return nullptr;
+        if (!ipc->active || ipc->shared_handle == 0) return nullptr;
+        if (ipc->shared_handle != current_handle) {
+            if (!reopen_shared(device)) return nullptr;
+        }
+        if (shared_tex && ipc->width > 0 && ipc->height > 0 && (ipc->width != width || ipc->height != height)) {
+            D3D11_TEXTURE2D_DESC td = {};
+            shared_tex->GetDesc(&td);
+            if (td.Width != ipc->width || td.Height != ipc->height) {
+                if (!reopen_shared(device)) return nullptr;
+            } else {
+                width = ipc->width;
+                height = ipc->height;
+            }
+        }
+        return shared_tex;
+    }
+
+    void destroy() {
+        ok = false;
+        if (ipc) {
+            ipc->recording = false;
+            UnmapViewOfFile(ipc);
+            ipc = nullptr;
+        }
+        if (map_handle) { CloseHandle(map_handle); map_handle = nullptr; }
+        if (frame_event) { CloseHandle(frame_event); frame_event = nullptr; }
+        if (shared_tex) { shared_tex->Release(); shared_tex = nullptr; }
+        current_handle = 0;
+    }
+};
+
 struct WasapiCap {
     IMMDevice* dev = nullptr;
     IAudioClient* client = nullptr;
@@ -314,9 +949,11 @@ struct WasapiCap {
     uint32_t sample_rate = 48000;
     uint16_t channels = 2;
     bool is_float = true;
+    bool device_lost = false;
     bool ok = false;
 
     bool init(EDataFlow flow, bool loopback, const std::wstring& dev_id) {
+        device_lost = false;
         IMMDeviceEnumerator* en = nullptr;
         if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, __uuidof(IMMDeviceEnumerator), (void**)&en))) return false;
         HRESULT hr = dev_id.empty()
@@ -342,14 +979,14 @@ struct WasapiCap {
         return true;
     }
 
-    uint32_t read_stereo_f32(float* out, uint32_t max_floats, float* out_peak, float gain) {
+    uint32_t read_stereo_f32(float* out, uint32_t max_floats, float* out_peak) {
         if (!ok || !cap) return 0;
         uint32_t written = 0;
         float peak = 0.0f;
         UINT32 pkt_len = 0;
         HRESULT phr = cap->GetNextPacketSize(&pkt_len);
         if (phr == AUDCLNT_E_DEVICE_INVALIDATED || phr == AUDCLNT_E_SERVICE_NOT_RUNNING) {
-            destroy();
+            device_lost = true;
             return 0;
         }
         while (SUCCEEDED(phr) && pkt_len > 0) {
@@ -359,7 +996,7 @@ struct WasapiCap {
             DWORD flags = 0;
             HRESULT ghr = cap->GetBuffer(&data, &frames, &flags, nullptr, nullptr);
             if (ghr == AUDCLNT_E_DEVICE_INVALIDATED || ghr == AUDCLNT_E_SERVICE_NOT_RUNNING) {
-                destroy();
+                device_lost = true;
                 break;
             }
             if (FAILED(ghr)) break;
@@ -378,8 +1015,6 @@ struct WasapiCap {
                         r = (channels > 1) ? (sp[i * channels + 1] / 32768.0f) : l;
                     }
                 }
-                l *= gain;
-                r *= gain;
                 float ap = std::max(std::fabs(l), std::fabs(r));
                 if (ap > peak) peak = ap;
                 out[written++] = clamp_v(l, -1.0f, 1.0f);
@@ -402,8 +1037,81 @@ struct WasapiCap {
     }
 };
 
+struct AudioCfgSnapshot {
+    bool sys1_en = true;
+    bool sys2_en = false;
+    bool mic1_en = true;
+    bool mic2_en = false;
+    float sys1_vol = 1.0f;
+    float sys2_vol = 1.0f;
+    float mic1_vol = 1.0f;
+    float mic2_vol = 1.0f;
+    bool separate_tracks = false;
+    bool save_separate_wav = false;
+    bool mic_ns = false;
+    uint32_t mic_ns_mode = 0;
+    float mic_ns_strength = 0.65f;
+    bool mic_comp = false;
+    float mic_comp_amt = 0.5f;
+    float mic_gain_db = 0.0f;
+    int sys_audio_mode = 0;
+    uint32_t sys_target_pid = 0;
+    bool sys_clarity = false;
+    bool sys_comp = false;
+    float sys_comp_amt = 0.5f;
+    float sys_gain_db = 0.0f;
+    std::wstring sys1_id;
+    std::wstring sys2_id;
+    std::wstring mic1_id;
+    std::wstring mic2_id;
+};
+
+struct QueuedFrame {
+    ID3D11Texture2D* tex = nullptr;
+    uint64_t pts_ns = 0;
+    bool is_repeat = false;
+};
+
+struct FrameRing {
+    QueuedFrame slots[FRAME_RING_CAP];
+    std::atomic<size_t> head{0};
+    std::atomic<size_t> tail{0};
+
+    void reset() {
+        head.store(0, std::memory_order_relaxed);
+        tail.store(0, std::memory_order_relaxed);
+    }
+
+    size_t available() const {
+        return head.load(std::memory_order_acquire) - tail.load(std::memory_order_acquire);
+    }
+
+    bool try_push(const QueuedFrame& f) {
+        size_t h = head.load(std::memory_order_relaxed);
+        size_t t = tail.load(std::memory_order_acquire);
+        if (h - t >= FRAME_RING_CAP) return false;
+        slots[h % FRAME_RING_CAP] = f;
+        head.store(h + 1, std::memory_order_release);
+        return true;
+    }
+
+    bool try_pop(QueuedFrame& out) {
+        size_t t = tail.load(std::memory_order_relaxed);
+        size_t h = head.load(std::memory_order_acquire);
+        if (t == h) return false;
+        out = slots[t % FRAME_RING_CAP];
+        tail.store(t + 1, std::memory_order_release);
+        return true;
+    }
+};
+
 struct BloodPipeline {
     std::atomic<bool> running{false};
+    std::atomic<bool> capture_active{false};
+    std::atomic<bool> encoder_active{false};
+    std::atomic<bool> audio_active{false};
+    std::atomic<bool> audio_ready{false};
+    std::atomic<bool> clock_started{false};
     std::atomic<bool> paused{false};
     std::atomic<bool> stream_live{false};
     std::atomic<uint64_t> captured_frames{0};
@@ -411,25 +1119,60 @@ struct BloodPipeline {
     std::atomic<uint64_t> dropped_frames{0};
     std::atomic<uint64_t> file_bytes{0};
     std::atomic<uint64_t> duration_ns{0};
+    std::atomic<uint64_t> pause_offset_ns{0};
+    std::atomic<uint64_t> pause_begin_ns{0};
     std::atomic<float> sys_peak{0.0f};
+    std::atomic<float> sys_peak2{0.0f};
     std::atomic<float> mic_peak{0.0f};
+    std::atomic<float> mic_peak2{0.0f};
+
+    std::mutex cfg_mutex;
+    AudioCfgSnapshot audio_cfg;
+    DWORD active_target_pid = 0;
 
     std::thread cap_thread;
+    std::thread enc_thread;
     std::thread aud_thread;
     std::mutex mux_mutex;
-    std::atomic<bool> qneo_audio_done{true};
-    std::atomic<bool> qneo_transcoding{false};
-    bool qneo_mode = false;
-    std::string qneo_file_path;
-    std::string qneo_mp4_path;
+    HANDLE frame_ready_event = nullptr;
+    FrameRing ring;
 
     DxgiCapture dxgi;
+    GameCapture game_cap;
     WgcCapture* wgc = nullptr;
     ID3D11Texture2D* wgc_tex = nullptr;
     VideoEncoderContext* enc = nullptr;
     MuxerContext* mux = nullptr;
     MuxerContext* stream_mux = nullptr;
-    uint64_t start_ns = 0;
+    WavWriter wav_out;
+    bool wav_active = false;
+    uint64_t master_start_ns = 0;
+
+    void update_live_audio_cfg(const UiState& st) {
+        std::lock_guard<std::mutex> lk(cfg_mutex);
+        audio_cfg.sys1_vol = st.system_volume;
+        audio_cfg.sys2_vol = st.system_volume2;
+        audio_cfg.mic1_vol = st.mic_volume;
+        audio_cfg.mic2_vol = st.mic_volume2;
+        audio_cfg.mic_ns = st.mic_noise_suppression;
+        audio_cfg.mic_ns_mode = (uint32_t)std::max(0, st.mic_ns_mode);
+        audio_cfg.mic_ns_strength = st.mic_ns_strength;
+        audio_cfg.mic_comp = st.mic_compressor;
+        audio_cfg.mic_comp_amt = st.mic_comp_amount;
+        audio_cfg.mic_gain_db = st.mic_gain_db;
+        audio_cfg.sys_clarity = st.sys_clarity_filter;
+        audio_cfg.sys_comp = st.sys_compressor;
+        audio_cfg.sys_comp_amt = st.sys_comp_amount;
+        audio_cfg.sys_gain_db = st.sys_gain_db;
+    }
+
+    uint64_t media_elapsed_ns(uint64_t now_ns) const {
+        uint64_t begin = pause_begin_ns.load(std::memory_order_acquire);
+        uint64_t ref_ns = (begin != 0) ? begin : now_ns;
+        uint64_t base = (ref_ns > master_start_ns) ? (ref_ns - master_start_ns) : 0;
+        uint64_t off = pause_offset_ns.load(std::memory_order_acquire);
+        return (base > off) ? (base - off) : 0;
+    }
 
     static void on_packet(void* ud, const EncodedPacket* pkt) {
         auto* self = reinterpret_cast<BloodPipeline*>(ud);
@@ -449,295 +1192,50 @@ struct BloodPipeline {
         self->encoded_frames.fetch_add(1, std::memory_order_relaxed);
     }
 
-    bool start(const UiState& st, const std::string& out_path, HWND target_hwnd, HMONITOR target_hmon) {
+    bool start(
+        const UiState& st,
+        const std::string& out_path,
+        HWND target_hwnd,
+        const std::vector<AudioDevEntry>& out_devs,
+        const std::vector<AudioDevEntry>& in_devs
+    ) {
         if (running.load()) return false;
         captured_frames = 0;
         encoded_frames = 0;
         dropped_frames = 0;
         file_bytes = 0;
         duration_ns = 0;
+        pause_offset_ns = 0;
+        pause_begin_ns = 0;
         paused = false;
         stream_live = false;
+        sys_peak = 0.0f;
+        sys_peak2 = 0.0f;
+        mic_peak = 0.0f;
+        mic_peak2 = 0.0f;
+        ring.reset();
 
-        if (st.encoder_choice == 8) {
-            qneo_mode = true;
-            qneo_file_path = out_path + ".qneo";
-            qneo_mp4_path = out_path + ".mp4";
-            std::string qneo_wav_path = out_path + ".qneo.wav";
-            uint32_t w = (qneo_fast_screen_w() + 1u) & ~1u;
-            uint32_t h = (qneo_fast_screen_h() + 1u) & ~1u;
-            uint32_t target_fps = (uint32_t)clamp_v(st.target_fps, 10, 60);
-            bool rec_sys = st.record_system_audio;
-            bool rec_mic = st.record_microphone;
-            float sys_vol = st.system_volume;
-            float mic_vol = st.mic_volume;
-
-            timeBeginPeriod(1);
-            start_ns = qpc_now_ns();
-            qneo_audio_done.store(false, std::memory_order_release);
-            qneo_transcoding.store(false, std::memory_order_release);
-            running.store(true, std::memory_order_release);
-
-            aud_thread = std::thread([this, qneo_wav_path, rec_sys, rec_mic, sys_vol, mic_vol]() {
-                CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-                SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
-                WasapiCap sys_cap, mic_cap;
-                if (rec_sys) sys_cap.init(eRender, true, L"");
-                if (rec_mic) mic_cap.init(eCapture, false, L"");
-                uint32_t sr = sys_cap.ok ? sys_cap.sample_rate : (mic_cap.ok ? mic_cap.sample_rate : 48000);
-                FILE* wf = fopen(qneo_wav_path.c_str(), "wb");
-                if (!wf) {
-                    sys_cap.destroy();
-                    mic_cap.destroy();
-                    qneo_audio_done.store(true, std::memory_order_release);
-                    CoUninitialize();
-                    return;
-                }
-                write_wav_header_48k(wf, sr, 0);
-                uint32_t data_bytes = 0;
-                uint64_t total_frames_out = 0;
-                uint64_t aud_start_ns = qpc_now_ns();
-                uint64_t next_reconnect_ns = aud_start_ns + 1000000000ULL;
-                uint64_t paused_total_ns = 0;
-                uint64_t pause_at_ns = 0;
-                std::vector<float> sbuf(4096, 0.0f), mbuf(4096, 0.0f);
-                std::vector<int16_t> pcm(4096, 0);
-                std::vector<int16_t> zeros(1920, 0);
-                while (running.load(std::memory_order_acquire)) {
-                    if (paused.load(std::memory_order_relaxed)) {
-                        if (pause_at_ns == 0) pause_at_ns = qpc_now_ns();
-                        Sleep(5);
-                        continue;
-                    }
-                    if (pause_at_ns != 0) {
-                        uint64_t rn = qpc_now_ns();
-                        if (rn > pause_at_ns) paused_total_ns += (rn - pause_at_ns);
-                        pause_at_ns = 0;
-                    }
-                    uint64_t now_ns = qpc_now_ns();
-                    if (now_ns >= next_reconnect_ns) {
-                        next_reconnect_ns = now_ns + 1000000000ULL;
-                        if (rec_sys && !sys_cap.ok) sys_cap.init(eRender, true, L"");
-                        if (rec_mic && !mic_cap.ok) mic_cap.init(eCapture, false, L"");
-                    }
-                    float sp = 0.0f, mp = 0.0f;
-                    uint32_t sn = sys_cap.ok ? sys_cap.read_stereo_f32(sbuf.data(), (uint32_t)sbuf.size(), &sp, sys_vol) : 0;
-                    uint32_t mn = mic_cap.ok ? mic_cap.read_stereo_f32(mbuf.data(), (uint32_t)mbuf.size(), &mp, mic_vol) : 0;
-                    sys_peak.store(sp, std::memory_order_relaxed);
-                    mic_peak.store(mp, std::memory_order_relaxed);
-                    uint32_t n = std::max(sn, mn);
-                    if (n >= 2) {
-                        for (uint32_t i = 0; i < n; i++) {
-                            float v = ((i < sn) ? sbuf[i] : 0.0f) + ((i < mn) ? mbuf[i] : 0.0f);
-                            v = clamp_v(v, -1.0f, 1.0f);
-                            pcm[i] = (int16_t)(v * 32767.0f);
-                        }
-                        if (fwrite(pcm.data(), sizeof(int16_t), n, wf) == n) {
-                            data_bytes += n * 2;
-                            total_frames_out += n / 2;
-                        }
-                    } else {
-                        uint64_t cur_ns = qpc_now_ns();
-                        uint64_t base_ns = aud_start_ns + paused_total_ns;
-                        uint64_t elapsed_ns = (cur_ns > base_ns) ? (cur_ns - base_ns) : 0;
-                        uint64_t expected_frames = (elapsed_ns * sr) / 1000000000ULL;
-                        if (expected_frames > total_frames_out + 960) {
-                            uint64_t gap = std::min<uint64_t>(expected_frames - total_frames_out, 960);
-                            if (fwrite(zeros.data(), sizeof(int16_t), (size_t)(gap * 2), wf) == (size_t)(gap * 2)) {
-                                data_bytes += (uint32_t)(gap * 4);
-                                total_frames_out += gap;
-                            }
-                        }
-                        Sleep(4);
-                    }
-                }
-                write_wav_header_48k(wf, sr, data_bytes);
-                fflush(wf);
-                fclose(wf);
-                sys_cap.destroy();
-                mic_cap.destroy();
-                qneo_audio_done.store(true, std::memory_order_release);
-                CoUninitialize();
-            });
-
-            cap_thread = std::thread([this, w, h, target_fps, qneo_wav_path, st]() {
-                size_t bgra_sz = (size_t)w * h * 4;
-                size_t y_sz = (size_t)w * h;
-                size_t uv_sz = y_sz / 4;
-                size_t i420_sz = y_sz + uv_sz * 2;
-                size_t pkt_cap = i420_sz * 2 + 65536;
-                std::vector<uint8_t> bgra(bgra_sz), i420(i420_sz);
-                std::vector<uint8_t> prev_y(y_sz), prev_u(uv_sz), prev_v(uv_sz);
-                std::vector<uint8_t> pkt_y(pkt_cap), pkt_u(uv_sz * 2 + 16384), pkt_v(uv_sz * 2 + 16384);
-
-                DxgiCapture qdxgi;
-                ID3D11Texture2D* staging = nullptr;
-                bool use_dxgi = qdxgi.init((uint32_t)std::max(0, st.selected_monitor));
-                if (use_dxgi && qdxgi.width == w && qdxgi.height == h) {
-                    D3D11_TEXTURE2D_DESC sd = {};
-                    sd.Width = w;
-                    sd.Height = h;
-                    sd.MipLevels = 1;
-                    sd.ArraySize = 1;
-                    sd.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
-                    sd.SampleDesc.Count = 1;
-                    sd.Usage = D3D11_USAGE_STAGING;
-                    sd.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-                    if (FAILED(qdxgi.device->CreateTexture2D(&sd, nullptr, &staging))) {
-                        use_dxgi = false;
-                    }
-                } else {
-                    use_dxgi = false;
-                }
-
-                FILE* qf = fopen(qneo_file_path.c_str(), "wb");
-                if (!qf) {
-                    if (staging) staging->Release();
-                    qdxgi.destroy();
-                    running.store(false);
-                    return;
-                }
-                setvbuf(qf, nullptr, _IOFBF, 1024 * 1024);
-
-                uint8_t fhdr[24] = {0};
-                fhdr[0] = 'Q'; fhdr[1] = 'N'; fhdr[2] = 'E'; fhdr[3] = 'F';
-                *(uint32_t*)(fhdr + 4) = 3;
-                *(uint32_t*)(fhdr + 8) = w;
-                *(uint32_t*)(fhdr + 12) = h;
-                *(uint32_t*)(fhdr + 16) = target_fps * 1000u;
-                *(uint32_t*)(fhdr + 20) = 0;
-                fwrite(fhdr, 1, 24, qf);
-                file_bytes.store(24, std::memory_order_relaxed);
-                uint64_t interval_ns = 1000000000ULL / target_fps;
-                uint64_t next_ns = start_ns + interval_ns;
-                uint32_t fidx = 0;
-                bool has_prev_bgra = false;
-                uint64_t cap_start_ns = qpc_now_ns();
-                uint64_t cap_paused_ns = 0;
-                uint64_t cap_pause_at = 0;
-                while (running.load(std::memory_order_acquire)) {
-                    uint64_t now = qpc_now_ns();
-                    if (now < next_ns) {
-                        uint64_t ms = (next_ns - now) / 1000000ULL;
-                        if (ms > 1) Sleep((DWORD)(ms - 1));
-                    }
-                    if (paused.load(std::memory_order_relaxed)) {
-                        if (cap_pause_at == 0) cap_pause_at = qpc_now_ns();
-                        Sleep(10);
-                        continue;
-                    }
-                    if (cap_pause_at != 0) {
-                        uint64_t rn = qpc_now_ns();
-                        if (rn > cap_pause_at) cap_paused_ns += (rn - cap_pause_at);
-                        cap_pause_at = 0;
-                        next_ns = rn + interval_ns;
-                    }
-                    uint64_t cur_t = qpc_now_ns();
-                    uint64_t dur_base = start_ns + cap_paused_ns;
-                    duration_ns.store((cur_t > dur_base) ? (cur_t - dur_base) : 0, std::memory_order_relaxed);
-
-                    bool new_frame = false;
-                    if (use_dxgi && staging) {
-                        ID3D11Texture2D* tex = qdxgi.acquire(4);
-                        if (tex) {
-                            qdxgi.context->CopyResource(staging, tex);
-                            D3D11_MAPPED_SUBRESOURCE mr = {};
-                            if (SUCCEEDED(qdxgi.context->Map(staging, 0, D3D11_MAP_READ, 0, &mr))) {
-                                const uint8_t* src_row = (const uint8_t*)mr.pData;
-                                for (uint32_t row = 0; row < h; row++) {
-                                    memcpy(bgra.data() + (size_t)row * w * 4, src_row + (size_t)row * mr.RowPitch, (size_t)w * 4);
-                                }
-                                qdxgi.context->Unmap(staging, 0);
-                                new_frame = true;
-                                has_prev_bgra = true;
-                            }
-                        }
-                    }
-                    if (!new_frame && !has_prev_bgra) {
-                        qneo_fast_capture_bgra(bgra.data(), w, h);
-                        new_frame = true;
-                        has_prev_bgra = true;
-                    }
-
-                    if (!new_frame && fidx > 0) {
-                        uint8_t ft = 3; uint32_t sz32 = 0;
-                        fwrite(&ft, 1, 1, qf); fwrite(&sz32, 1, 4, qf);
-                        file_bytes.fetch_add(5, std::memory_order_relaxed);
-                    } else {
-                        qneo_fast_bgra_to_i420(bgra.data(), w, h, i420.data(), i420_sz);
-                        const uint8_t* cy = i420.data();
-                        const uint8_t* cu = cy + y_sz;
-                        const uint8_t* cv = cu + uv_sz;
-                        if (fidx == 0) {
-                            uint64_t plen = qneo_fast_rle_encode(i420.data(), i420_sz, pkt_y.data(), pkt_cap);
-                            uint8_t ft = 1; uint32_t sz32 = (uint32_t)plen;
-                            fwrite(&ft, 1, 1, qf); fwrite(&sz32, 1, 4, qf); fwrite(pkt_y.data(), 1, (size_t)plen, qf);
-                            file_bytes.fetch_add(5 + plen, std::memory_order_relaxed);
-                            memcpy(prev_y.data(), cy, y_sz);
-                            memcpy(prev_u.data(), cu, uv_sz);
-                            memcpy(prev_v.data(), cv, uv_sz);
-                        } else {
-                            uint32_t dy = 0, du = 0, dv = 0;
-                            uint64_t ly = qneo_fast_tile_delta_encode(prev_y.data(), cy, w, h, 16, pkt_y.data(), pkt_cap, &dy);
-                            uint64_t lu = qneo_fast_tile_delta_encode(prev_u.data(), cu, w / 2, h / 2, 8, pkt_u.data(), pkt_u.size(), &du);
-                            uint64_t lv = qneo_fast_tile_delta_encode(prev_v.data(), cv, w / 2, h / 2, 8, pkt_v.data(), pkt_v.size(), &dv);
-                            if (dy == 0 && du == 0 && dv == 0) {
-                                uint8_t ft = 3; uint32_t sz32 = 0;
-                                fwrite(&ft, 1, 1, qf); fwrite(&sz32, 1, 4, qf);
-                                file_bytes.fetch_add(5, std::memory_order_relaxed);
-                            } else {
-                                uint8_t ft = 2; uint32_t lens[3] = { (uint32_t)ly, (uint32_t)lu, (uint32_t)lv };
-                                fwrite(&ft, 1, 1, qf); fwrite(lens, 4, 3, qf);
-                                if (ly > 0) fwrite(pkt_y.data(), 1, (size_t)ly, qf);
-                                if (lu > 0) fwrite(pkt_u.data(), 1, (size_t)lu, qf);
-                                if (lv > 0) fwrite(pkt_v.data(), 1, (size_t)lv, qf);
-                                file_bytes.fetch_add(13 + ly + lu + lv, std::memory_order_relaxed);
-                                memcpy(prev_y.data(), cy, y_sz);
-                                memcpy(prev_u.data(), cu, uv_sz);
-                                memcpy(prev_v.data(), cv, uv_sz);
-                            }
-                        }
-                    }
-                    fidx++;
-                    captured_frames.fetch_add(1, std::memory_order_relaxed);
-                    encoded_frames.fetch_add(1, std::memory_order_relaxed);
-                    next_ns += interval_ns;
-                    if (qpc_now_ns() > next_ns + interval_ns * 2) next_ns = qpc_now_ns() + interval_ns;
-                }
-                uint64_t end_t = qpc_now_ns();
-                uint64_t active_base = cap_start_ns + cap_paused_ns;
-                double elapsed_s = (end_t > active_base) ? ((double)(end_t - active_base) / 1e9) : 0.0;
-                uint32_t fps_milli = (elapsed_s > 0.05) ? (uint32_t)(((double)fidx / elapsed_s) * 1000.0) : (target_fps * 1000u);
-                if (fps_milli < 1000u) fps_milli = 1000u;
-                fseek(qf, 16, SEEK_SET);
-                fwrite(&fps_milli, 1, 4, qf);
-                fwrite(&fidx, 1, 4, qf);
-                fflush(qf);
-                fclose(qf);
-                if (staging) staging->Release();
-                qdxgi.destroy();
-                uint32_t waited = 0;
-                while (!qneo_audio_done.load(std::memory_order_acquire) && waited < 300) {
-                    Sleep(10);
-                    waited++;
-                }
-                qneo_transcoding.store(true, std::memory_order_release);
-                if (fidx >= 2) {
-                    qneo_transcode_file_to_mp4_ex(qneo_file_path.c_str(), qneo_wav_path.c_str(), qneo_mp4_path.c_str());
-                }
-                qneo_transcoding.store(false, std::memory_order_release);
-            });
-            return true;
+        active_target_pid = 0;
+        if (target_hwnd) {
+            GetWindowThreadProcessId(target_hwnd, &active_target_pid);
         }
-        qneo_mode = false;
 
         if (!dxgi.init((uint32_t)std::max(0, st.selected_monitor))) {
             return false;
         }
         uint32_t cap_w = dxgi.width;
         uint32_t cap_h = dxgi.height;
-        if (st.capture_type != 0 && target_hwnd && wgc_is_supported()) {
-            WgcConfig wc = { 0, 0, st.capture_cursor, false };
+
+        if (st.capture_type == 2 && active_target_pid != 0) {
+            if (game_cap.init(active_target_pid, dxgi.device, 2500)) {
+                cap_w = game_cap.width;
+                cap_h = game_cap.height;
+            }
+        }
+
+        if (!game_cap.ok && st.capture_type != 0 && target_hwnd && wgc_is_supported()) {
+            bool is_gl = window_uses_opengl(target_hwnd);
+            WgcConfig wc = { 0, 0, st.capture_cursor, !is_gl };
             wgc = wgc_capture_create_window(target_hwnd, dxgi.device, dxgi.context, &wc);
             if (wgc) {
                 wgc_capture_get_size(wgc, &cap_w, &cap_h);
@@ -754,7 +1252,6 @@ struct BloodPipeline {
                 dxgi.device->CreateTexture2D(&td, nullptr, &wgc_tex);
             }
         }
-        (void)target_hmon;
 
         uint32_t enc_w = cap_w;
         uint32_t enc_h = cap_h;
@@ -789,7 +1286,7 @@ struct BloodPipeline {
         ec.d3d11_device = dxgi.device;
         ec.d3d11_context = dxgi.context;
         ec.color_range = (uint32_t)st.color_range;
-        ec.capture_cursor = st.capture_cursor && (wgc == nullptr);
+        ec.capture_cursor = st.capture_cursor && (wgc == nullptr) && !game_cap.ok;
         ec.qsv_low_power = st.qsv_low_power ? 1u : 0u;
         ec.qsv_async_depth = (uint32_t)std::max(1, st.qsv_async_depth);
         ec.wmf_scenario = (uint32_t)st.wmf_scenario;
@@ -810,8 +1307,15 @@ struct BloodPipeline {
             return false;
         }
 
-        bool has_audio = st.record_system_audio || st.record_microphone;
-        MuxerAudioStreamConfig ac = { 48000, 2, 192, st.separate_audio_tracks ? 2u : 0u };
+        uint32_t audio_source_count =
+            (st.record_system_audio ? 1u : 0u) +
+            (st.record_system_audio2 ? 1u : 0u) +
+            (st.record_microphone ? 1u : 0u) +
+            (st.record_microphone2 ? 1u : 0u);
+        bool has_audio = (audio_source_count > 0);
+        uint32_t indiv_tracks = st.separate_audio_tracks ? audio_source_count : 0u;
+        MuxerAudioStreamConfig ac = { MIX_SAMPLE_RATE, 2, 192, indiv_tracks };
+
         if (!st.stream_enabled || st.stream_record_local) {
             mux = ffmpeg_muxer_create(out_path.c_str(), enc, has_audio ? &ac : nullptr);
             if (!mux) {
@@ -825,116 +1329,561 @@ struct BloodPipeline {
                 if (!url.empty() && url.back() != '/') url.push_back('/');
                 url += st.stream_key;
             }
-            stream_mux = ffmpeg_muxer_create_stream(url.c_str(), enc, 160);
-            if (stream_mux) stream_live.store(true, std::memory_order_release);
+            uint32_t abr = (st.stream_bitrate_kbps > 0) ? 160u : 128u;
+            stream_mux = ffmpeg_muxer_create_stream(url.c_str(), enc, abr);
+            if (stream_mux) {
+                stream_live.store(true, std::memory_order_release);
+            } else if (!mux) {
+                cleanup();
+                return false;
+            }
         }
 
+        wav_active = false;
+        if (st.save_separate_audio_file) {
+            size_t dot = out_path.find_last_of('.');
+            std::string stem = (dot != std::string::npos) ? out_path.substr(0, dot) : out_path;
+            std::string wav_path = stem + "_system.wav";
+            if (wav_out.create(wav_path.c_str(), MIX_SAMPLE_RATE, 2)) {
+                wav_active = true;
+            }
+        }
+
+        {
+            std::lock_guard<std::mutex> lk(cfg_mutex);
+            audio_cfg.sys1_en = st.record_system_audio;
+            audio_cfg.sys2_en = st.record_system_audio2;
+            audio_cfg.mic1_en = st.record_microphone;
+            audio_cfg.mic2_en = st.record_microphone2;
+            audio_cfg.sys1_vol = st.system_volume;
+            audio_cfg.sys2_vol = st.system_volume2;
+            audio_cfg.mic1_vol = st.mic_volume;
+            audio_cfg.mic2_vol = st.mic_volume2;
+            audio_cfg.separate_tracks = st.separate_audio_tracks;
+            audio_cfg.save_separate_wav = wav_active;
+            audio_cfg.mic_ns = st.mic_noise_suppression;
+            audio_cfg.mic_ns_mode = (uint32_t)std::max(0, st.mic_ns_mode);
+            audio_cfg.mic_ns_strength = st.mic_ns_strength;
+            audio_cfg.mic_comp = st.mic_compressor;
+            audio_cfg.mic_comp_amt = st.mic_comp_amount;
+            audio_cfg.mic_gain_db = st.mic_gain_db;
+            audio_cfg.sys_audio_mode = st.sys_audio_mode;
+            audio_cfg.sys_target_pid = st.sys_target_pid;
+            audio_cfg.sys_clarity = st.sys_clarity_filter;
+            audio_cfg.sys_comp = st.sys_compressor;
+            audio_cfg.sys_comp_amt = st.sys_comp_amount;
+            audio_cfg.sys_gain_db = st.sys_gain_db;
+            audio_cfg.sys1_id = (st.selected_audio_output > 0 && (size_t)(st.selected_audio_output - 1) < out_devs.size()) ? out_devs[st.selected_audio_output - 1].id : L"";
+            audio_cfg.sys2_id = (st.selected_audio_output2 > 0 && (size_t)(st.selected_audio_output2 - 1) < out_devs.size()) ? out_devs[st.selected_audio_output2 - 1].id : L"";
+            audio_cfg.mic1_id = (st.selected_audio_input > 0 && (size_t)(st.selected_audio_input - 1) < in_devs.size()) ? in_devs[st.selected_audio_input - 1].id : L"";
+            audio_cfg.mic2_id = (st.selected_audio_input2 > 0 && (size_t)(st.selected_audio_input2 - 1) < in_devs.size()) ? in_devs[st.selected_audio_input2 - 1].id : L"";
+        }
+
+        frame_ready_event = CreateEventW(nullptr, FALSE, FALSE, nullptr);
         timeBeginPeriod(1);
-        start_ns = qpc_now_ns();
+        audio_ready.store(false, std::memory_order_release);
+        clock_started.store(false, std::memory_order_release);
+        master_start_ns = qpc_now_ns();
         running.store(true, std::memory_order_release);
+        capture_active.store(true, std::memory_order_release);
+        encoder_active.store(true, std::memory_order_release);
+        audio_active.store(true, std::memory_order_release);
 
         uint32_t target_fps = ec.fps;
         bool low_end = st.low_end_mode;
-        bool rec_sys = st.record_system_audio;
-        bool rec_mic = st.record_microphone;
-        float sys_vol = st.system_volume;
-        float mic_vol = st.mic_volume;
 
         cap_thread = std::thread([this, target_fps, low_end, cap_w, cap_h]() {
+            HANDLE mmcss = enter_mmcss("Games");
             SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
-            uint64_t interval_ns = 1000000000ULL / (target_fps > 0 ? target_fps : 60);
-            uint64_t next_ns = start_ns + interval_ns;
-            uint64_t paused_total = 0;
-            uint64_t pause_at = 0;
-            bool has_frame = false;
+            HDESK desk = OpenInputDesktop(0, FALSE, 0x01FF);
+            if (desk) SetThreadDesktop(desk);
 
-            while (running.load(std::memory_order_acquire)) {
+            uint64_t safe_fps = (target_fps > 0) ? target_fps : 60;
+            uint64_t interval_ns = 1000000000ULL / safe_fps;
+            uint64_t frame_idx = 0;
+            ID3D11Texture2D* last_tex = nullptr;
+            uint32_t cur_w = cap_w;
+            uint32_t cur_h = cap_h;
+
+            for (int w = 0; w < 10 && capture_active.load(std::memory_order_acquire); w++) {
+                ID3D11Texture2D* t = nullptr;
+                if (game_cap.ok) {
+                    t = game_cap.acquire(dxgi.device, 5);
+                    if (t) { cur_w = game_cap.width; cur_h = game_cap.height; }
+                } else if (wgc && wgc_tex) {
+                    uint32_t ww = cur_w, wh = cur_h;
+                    if (wgc_capture_acquire_frame(wgc, wgc_tex, 5, &ww, &wh)) {
+                        t = wgc_tex;
+                        cur_w = ww;
+                        cur_h = wh;
+                    }
+                } else {
+                    t = dxgi.acquire(5);
+                }
+                if (t) { last_tex = t; break; }
+                Sleep(5);
+            }
+
+            for (int wa = 0; wa < 300 && !audio_ready.load(std::memory_order_acquire) && capture_active.load(std::memory_order_acquire); wa++) {
+                Sleep(1);
+            }
+
+            master_start_ns = qpc_now_ns();
+            clock_started.store(true, std::memory_order_release);
+            uint64_t next_target = master_start_ns + interval_ns;
+
+            if (last_tex) {
+                captured_frames.fetch_add(1, std::memory_order_relaxed);
+                QueuedFrame f0 = { last_tex, 0, false };
+                if (ring.try_push(f0) && frame_ready_event) SetEvent(frame_ready_event);
+                frame_idx = 1;
+            }
+
+            while (capture_active.load(std::memory_order_acquire)) {
                 if (paused.load(std::memory_order_relaxed)) {
-                    if (pause_at == 0) pause_at = qpc_now_ns();
+                    if (pause_begin_ns.load(std::memory_order_acquire) == 0) {
+                        pause_begin_ns.store(qpc_now_ns(), std::memory_order_release);
+                    }
                     Sleep(5);
                     continue;
                 }
-                if (pause_at != 0) {
-                    paused_total += (qpc_now_ns() - pause_at);
-                    pause_at = 0;
-                    next_ns = qpc_now_ns() + interval_ns;
+                uint64_t paused_at = pause_begin_ns.load(std::memory_order_acquire);
+                if (paused_at != 0) {
+                    uint64_t rn = qpc_now_ns();
+                    if (rn > paused_at) pause_offset_ns.fetch_add(rn - paused_at, std::memory_order_acq_rel);
+                    pause_begin_ns.store(0, std::memory_order_release);
+                    next_target = rn + interval_ns;
                 }
-                uint64_t now = qpc_now_ns();
-                if (now < next_ns) {
-                    uint64_t diff_ms = (next_ns - now) / 1000000ULL;
-                    if (diff_ms > 1) Sleep((DWORD)(diff_ms - 1));
-                    while (qpc_now_ns() < next_ns) { SwitchToThread(); }
-                }
-                now = qpc_now_ns();
-                uint64_t pts = (now > start_ns + paused_total) ? (now - start_ns - paused_total) : 0;
-                duration_ns.store(pts, std::memory_order_relaxed);
+
+                sleep_precise_until(next_target);
+                uint64_t now_ns = qpc_now_ns();
+                uint64_t media_ns = media_elapsed_ns(now_ns);
+                duration_ns.store(media_ns, std::memory_order_relaxed);
+                uint64_t slot = (media_ns + interval_ns / 2) / interval_ns;
+                if (slot < frame_idx) slot = frame_idx;
+                uint64_t grid_pts = slot * interval_ns;
 
                 ID3D11Texture2D* tex = nullptr;
-                if (wgc && wgc_tex) {
-                    uint32_t ww = cap_w, wh = cap_h;
-                    if (wgc_capture_acquire_frame(wgc, wgc_tex, 2, &ww, &wh)) {
+                if (game_cap.ok) {
+                    tex = game_cap.acquire(dxgi.device, 1);
+                    if (tex) { cur_w = game_cap.width; cur_h = game_cap.height; }
+                } else if (wgc && wgc_tex) {
+                    uint32_t ww = cur_w, wh = cur_h;
+                    if (wgc_capture_acquire_frame(wgc, wgc_tex, 1, &ww, &wh)) {
                         tex = wgc_tex;
+                        cur_w = ww;
+                        cur_h = wh;
                     }
                 } else {
-                    tex = dxgi.acquire(2);
+                    tex = dxgi.acquire(1);
                 }
 
                 if (tex) {
-                    has_frame = true;
+                    last_tex = tex;
                     captured_frames.fetch_add(1, std::memory_order_relaxed);
                     if (imgui_camera_is_enabled()) {
-                        imgui_camera_composite_d3d11(tex, (int)cap_w, (int)cap_h);
+                        imgui_camera_composite_d3d11(tex, (int)cur_w, (int)cur_h);
                     }
-                    if (!low_end && imgui_is_preview_enabled() && (captured_frames.load() % 2 == 0)) {
-                        imgui_update_preview_d3d11(tex, (int)cap_w, (int)cap_h);
+                    if (!low_end && (slot % 2 == 0) && imgui_is_preview_enabled()) {
+                        imgui_update_preview_d3d11(tex, (int)cur_w, (int)cur_h);
                     }
-                    ffmpeg_encoder_send_d3d11_texture(enc, tex, (int64_t)pts);
-                } else if (has_frame) {
+                    while (ring.available() >= 5) {
+                        QueuedFrame drop;
+                        ring.try_pop(drop);
+                        dropped_frames.fetch_add(1, std::memory_order_relaxed);
+                    }
+                    QueuedFrame qf = { tex, grid_pts, false };
+                    if (!ring.try_push(qf)) {
+                        dropped_frames.fetch_add(1, std::memory_order_relaxed);
+                    } else if (frame_ready_event) {
+                        SetEvent(frame_ready_event);
+                    }
+                    frame_idx = slot + 1;
+                } else if (last_tex && ring.available() < 2) {
                     captured_frames.fetch_add(1, std::memory_order_relaxed);
-                    ffmpeg_encoder_repeat_last_frame(enc, (int64_t)pts);
+                    QueuedFrame rf = { last_tex, grid_pts, true };
+                    if (!ring.try_push(rf)) {
+                        dropped_frames.fetch_add(1, std::memory_order_relaxed);
+                    } else if (frame_ready_event) {
+                        SetEvent(frame_ready_event);
+                    }
+                    frame_idx = slot + 1;
                 }
-                next_ns += interval_ns;
-                if (now > next_ns + interval_ns * 2) next_ns = now + interval_ns;
+
+                next_target += interval_ns;
+                if (now_ns > next_target + interval_ns * 2) next_target = now_ns + interval_ns;
             }
-            if (enc) ffmpeg_encoder_flush(enc);
+
+            if (desk) CloseDesktop(desk);
+            leave_mmcss(mmcss);
         });
 
-        aud_thread = std::thread([this, rec_sys, rec_mic, sys_vol, mic_vol]() {
-            CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-            SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
-            WasapiCap sys_cap;
-            WasapiCap mic_cap;
-            if (rec_sys) sys_cap.init(eRender, true, L"");
-            if (rec_mic) mic_cap.init(eCapture, false, L"");
-            std::vector<float> sbuf(4096, 0.0f);
-            std::vector<float> mbuf(4096, 0.0f);
-            std::vector<float> mix(4096, 0.0f);
+        enc_thread = std::thread([this]() {
+            HANDLE mmcss = enter_mmcss("Pro Audio");
+            SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
+            while (encoder_active.load(std::memory_order_acquire) || ring.available() > 0) {
+                QueuedFrame qf;
+                if (ring.try_pop(qf)) {
+                    if (enc) {
+                        if (qf.is_repeat) {
+                            ffmpeg_encoder_repeat_last_frame(enc, (int64_t)qf.pts_ns);
+                        } else if (qf.tex) {
+                            ffmpeg_encoder_send_d3d11_texture(enc, qf.tex, (int64_t)qf.pts_ns);
+                        }
+                    }
+                } else if (frame_ready_event) {
+                    WaitForSingleObject(frame_ready_event, 5);
+                } else {
+                    Sleep(1);
+                }
+            }
+            if (enc) ffmpeg_encoder_flush(enc);
+            leave_mmcss(mmcss);
+        });
 
-            while (running.load(std::memory_order_acquire)) {
-                if (paused.load(std::memory_order_relaxed)) {
+        aud_thread = std::thread([this]() {
+            CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+            HANDLE mmcss = enter_mmcss("Pro Audio");
+            SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
+
+            AudioCfgSnapshot cfg;
+            {
+                std::lock_guard<std::mutex> lk(cfg_mutex);
+                cfg = audio_cfg;
+            }
+
+            struct AudioSource {
+                bool enabled = false;
+                bool is_mic = false;
+                int track = -1;
+                std::wstring dev_id;
+                float volume = 1.0f;
+                bool use_proc = false;
+                DWORD proc_pid = 0;
+                bool proc_exclude = false;
+                void* proc_cap = nullptr;
+                WasapiCap cap;
+                ls_dsp::VoiceChain mic_dsp{48000.0f};
+                ls_dsp::SystemChain sys_dsp{48000.0f};
+                LinearResampler resampler;
+                StereoFifo fifo{65536};
+                std::vector<float> buf{std::vector<float>(4096, 0.0f)};
+                std::vector<float> resamp_buf{std::vector<float>(8192, 0.0f)};
+                float peak = 0.0f;
+                uint64_t next_retry_ns = 0;
+            };
+
+            AudioSource sources[MAX_AUDIO_SOURCES];
+            sources[0].enabled = cfg.sys1_en; sources[0].is_mic = false; sources[0].dev_id = cfg.sys1_id; sources[0].volume = cfg.sys1_vol;
+            sources[1].enabled = cfg.sys2_en; sources[1].is_mic = false; sources[1].dev_id = cfg.sys2_id; sources[1].volume = cfg.sys2_vol;
+            sources[2].enabled = cfg.mic1_en; sources[2].is_mic = true;  sources[2].dev_id = cfg.mic1_id; sources[2].volume = cfg.mic1_vol;
+            sources[3].enabled = cfg.mic2_en; sources[3].is_mic = true;  sources[3].dev_id = cfg.mic2_id; sources[3].volume = cfg.mic2_vol;
+
+            int next_track = 1;
+            for (size_t i = 0; i < MAX_AUDIO_SOURCES; i++) {
+                if (sources[i].enabled && cfg.separate_tracks) {
+                    sources[i].track = next_track++;
+                }
+            }
+
+            for (size_t i = 0; i < MAX_AUDIO_SOURCES; i++) {
+                AudioSource& s = sources[i];
+                if (!s.enabled) continue;
+                if (i == 0 && !s.is_mic && (cfg.sys_audio_mode == 1 || cfg.sys_audio_mode == 2)) {
+                    DWORD chosen_pid = (cfg.sys_target_pid != 0) ? cfg.sys_target_pid : active_target_pid;
+                    if (chosen_pid != 0) {
+                        bool excl = (cfg.sys_audio_mode == 2);
+                        void* ph = process_audio_open(chosen_pid, excl);
+                        if (ph) {
+                            s.proc_cap = ph;
+                            s.use_proc = true;
+                            s.proc_pid = chosen_pid;
+                            s.proc_exclude = excl;
+                            s.sys_dsp.configure_system_chain((float)MIX_SAMPLE_RATE, cfg.sys_clarity, cfg.sys_comp, cfg.sys_comp_amt, cfg.sys_gain_db, s.volume);
+                            continue;
+                        }
+                    }
+                }
+                bool ok = s.is_mic
+                    ? s.cap.init(eCapture, false, s.dev_id)
+                    : s.cap.init(eRender, true, s.dev_id);
+                if (ok) {
+                    if (s.is_mic) {
+                        s.mic_dsp.configure_mic_chain_ex((float)s.cap.sample_rate, cfg.mic_ns, cfg.mic_ns_mode, cfg.mic_ns_strength, cfg.mic_comp, cfg.mic_comp_amt, cfg.mic_gain_db, s.volume);
+                    } else {
+                        s.sys_dsp.configure_system_chain((float)s.cap.sample_rate, cfg.sys_clarity, cfg.sys_comp, cfg.sys_comp_amt, cfg.sys_gain_db, s.volume);
+                    }
+                } else {
+                    s.enabled = false;
+                    s.track = -1;
+                }
+            }
+
+            for (size_t i = 0; i < MAX_AUDIO_SOURCES; i++) {
+                AudioSource& s = sources[i];
+                if (s.proc_cap) {
+                    while (process_audio_read(s.proc_cap, s.buf.data(), (uint32_t)s.buf.size(), &s.peak) > 0) {}
+                } else if (s.cap.ok) {
+                    while (s.cap.read_stereo_f32(s.buf.data(), (uint32_t)s.buf.size(), &s.peak) > 0) {}
+                }
+            }
+
+            audio_ready.store(true, std::memory_order_release);
+            while (!clock_started.load(std::memory_order_acquire) && audio_active.load(std::memory_order_acquire)) {
+                Sleep(1);
+            }
+
+            uint64_t total_frames_written = 0;
+            std::vector<float> chunk_src[MAX_AUDIO_SOURCES];
+            for (size_t i = 0; i < MAX_AUDIO_SOURCES; i++) chunk_src[i].assign(2048, 0.0f);
+            std::vector<float> chunk_mix(2048, 0.0f), chunk_sys(2048, 0.0f), chunk_mic(2048, 0.0f);
+
+            AudioCfgSnapshot prev_cfg = cfg;
+            while (audio_active.load(std::memory_order_acquire)) {
+                bool did_read = false;
+                if (paused.load(std::memory_order_relaxed) || pause_begin_ns.load(std::memory_order_acquire) != 0) {
+                    for (size_t i = 0; i < MAX_AUDIO_SOURCES; i++) {
+                        AudioSource& s = sources[i];
+                        if (!s.enabled) continue;
+                        if (s.proc_cap) {
+                            while (process_audio_read(s.proc_cap, s.buf.data(), (uint32_t)s.buf.size(), &s.peak) > 0) {}
+                        } else if (s.cap.ok) {
+                            while (s.cap.read_stereo_f32(s.buf.data(), (uint32_t)s.buf.size(), &s.peak) > 0) {}
+                        }
+                        s.fifo.reset();
+                        s.resampler.reset();
+                    }
+                    sys_peak.store(0.0f, std::memory_order_relaxed);
+                    sys_peak2.store(0.0f, std::memory_order_relaxed);
+                    mic_peak.store(0.0f, std::memory_order_relaxed);
+                    mic_peak2.store(0.0f, std::memory_order_relaxed);
                     Sleep(5);
                     continue;
                 }
-                float sp = 0.0f, mp = 0.0f;
-                uint32_t sn = sys_cap.ok ? sys_cap.read_stereo_f32(sbuf.data(), (uint32_t)sbuf.size(), &sp, sys_vol) : 0;
-                uint32_t mn = mic_cap.ok ? mic_cap.read_stereo_f32(mbuf.data(), (uint32_t)mbuf.size(), &mp, mic_vol) : 0;
-                sys_peak.store(sp, std::memory_order_relaxed);
-                mic_peak.store(mp, std::memory_order_relaxed);
-                uint32_t n = std::max(sn, mn);
-                if (n >= 2) {
-                    for (uint32_t i = 0; i < n; i++) {
-                        float v = ((i < sn) ? sbuf[i] : 0.0f) + ((i < mn) ? mbuf[i] : 0.0f);
-                        mix[i] = clamp_v(v, -1.0f, 1.0f);
-                    }
-                    std::lock_guard<std::mutex> lk(mux_mutex);
-                    if (mux) ffmpeg_muxer_write_audio_samples_track(mux, 0, mix.data(), n / 2, 0);
-                    if (stream_mux) ffmpeg_muxer_write_audio_samples_track(stream_mux, 0, mix.data(), n / 2, 0);
-                } else {
-                    Sleep(4);
+
+                uint64_t now_ns = qpc_now_ns();
+                uint64_t elapsed_ns = media_elapsed_ns(now_ns);
+                uint64_t expected_frames = (elapsed_ns * MIX_SAMPLE_RATE) / 1000000000ULL;
+                uint64_t max_allowed_frames = expected_frames + AUDIO_LEAD_LIMIT_FRAMES;
+
+                AudioCfgSnapshot cur;
+                {
+                    std::lock_guard<std::mutex> lk(cfg_mutex);
+                    cur = audio_cfg;
                 }
+                bool dsp_changed =
+                    (cur.mic_ns != prev_cfg.mic_ns) ||
+                    (cur.mic_ns_mode != prev_cfg.mic_ns_mode) ||
+                    (cur.mic_ns_strength != prev_cfg.mic_ns_strength) ||
+                    (cur.mic_comp != prev_cfg.mic_comp) ||
+                    (cur.mic_comp_amt != prev_cfg.mic_comp_amt) ||
+                    (cur.mic_gain_db != prev_cfg.mic_gain_db) ||
+                    (cur.mic1_vol != prev_cfg.mic1_vol) ||
+                    (cur.mic2_vol != prev_cfg.mic2_vol) ||
+                    (cur.sys_clarity != prev_cfg.sys_clarity) ||
+                    (cur.sys_comp != prev_cfg.sys_comp) ||
+                    (cur.sys_comp_amt != prev_cfg.sys_comp_amt) ||
+                    (cur.sys_gain_db != prev_cfg.sys_gain_db) ||
+                    (cur.sys1_vol != prev_cfg.sys1_vol) ||
+                    (cur.sys2_vol != prev_cfg.sys2_vol);
+                if (dsp_changed) prev_cfg = cur;
+
+                sources[0].volume = cur.sys1_vol;
+                sources[1].volume = cur.sys2_vol;
+                sources[2].volume = cur.mic1_vol;
+                sources[3].volume = cur.mic2_vol;
+
+                float sp1 = 0.0f, sp2 = 0.0f, mp1 = 0.0f, mp2 = 0.0f;
+                for (size_t i = 0; i < MAX_AUDIO_SOURCES; i++) {
+                    AudioSource& s = sources[i];
+                    if (!s.enabled) continue;
+                    uint32_t raw_n = 0;
+                    uint32_t src_sr = MIX_SAMPLE_RATE;
+                    if (s.proc_cap) {
+                        raw_n = process_audio_read(s.proc_cap, s.buf.data(), (uint32_t)s.buf.size(), &s.peak);
+                        if (process_audio_is_lost(s.proc_cap)) {
+                            process_audio_close(s.proc_cap);
+                            s.proc_cap = nullptr;
+                            s.next_retry_ns = now_ns + 1000000000ULL;
+                        }
+                    } else if (s.cap.ok) {
+                        raw_n = s.cap.read_stereo_f32(s.buf.data(), (uint32_t)s.buf.size(), &s.peak);
+                        src_sr = s.cap.sample_rate;
+                        if (s.cap.device_lost) {
+                            s.cap.destroy();
+                            s.next_retry_ns = now_ns + 1000000000ULL;
+                        }
+                    } else if (now_ns >= s.next_retry_ns) {
+                        s.next_retry_ns = now_ns + 1000000000ULL;
+                        if (s.use_proc && s.proc_pid != 0) {
+                            s.proc_cap = process_audio_open(s.proc_pid, s.proc_exclude);
+                            s.resampler.reset();
+                        } else {
+                            bool ok = s.is_mic
+                                ? s.cap.init(eCapture, false, s.dev_id)
+                                : s.cap.init(eRender, true, s.dev_id);
+                            if (ok) {
+                                s.resampler.reset();
+                                if (s.is_mic) {
+                                    s.mic_dsp.configure_mic_chain_ex((float)s.cap.sample_rate, cur.mic_ns, cur.mic_ns_mode, cur.mic_ns_strength, cur.mic_comp, cur.mic_comp_amt, cur.mic_gain_db, s.volume);
+                                } else {
+                                    s.sys_dsp.configure_system_chain((float)s.cap.sample_rate, cur.sys_clarity, cur.sys_comp, cur.sys_comp_amt, cur.sys_gain_db, s.volume);
+                                }
+                            }
+                        }
+                        continue;
+                    } else {
+                        continue;
+                    }
+
+                    if (raw_n == 0) continue;
+                    did_read = true;
+
+                    if (s.is_mic) {
+                        if (dsp_changed) {
+                            s.mic_dsp.configure_mic_chain_ex((float)src_sr, cur.mic_ns, cur.mic_ns_mode, cur.mic_ns_strength, cur.mic_comp, cur.mic_comp_amt, cur.mic_gain_db, s.volume);
+                        }
+                        s.mic_dsp.process_buffer(s.buf.data(), raw_n, 2);
+                    } else {
+                        if (dsp_changed) {
+                            s.sys_dsp.configure_system_chain((float)src_sr, cur.sys_clarity, cur.sys_comp, cur.sys_comp_amt, cur.sys_gain_db, s.volume);
+                        }
+                        s.sys_dsp.process_buffer(s.buf.data(), raw_n, 2);
+                    }
+
+                    if (src_sr != MIX_SAMPLE_RATE) {
+                        size_t conv = s.resampler.process(s.buf.data(), raw_n, src_sr, s.resamp_buf.data(), s.resamp_buf.size(), MIX_SAMPLE_RATE);
+                        s.fifo.write(s.resamp_buf.data(), conv);
+                    } else {
+                        s.fifo.write(s.buf.data(), raw_n);
+                    }
+
+                    float scaled_p = std::min(1.0f, s.peak * s.volume);
+                    if (i == 0) sp1 = scaled_p;
+                    else if (i == 1) sp2 = scaled_p;
+                    else if (i == 2) mp1 = scaled_p;
+                    else if (i == 3) mp2 = scaled_p;
+                }
+
+                sys_peak.store(sp1, std::memory_order_relaxed);
+                sys_peak2.store(sp2, std::memory_order_relaxed);
+                mic_peak.store(mp1, std::memory_order_relaxed);
+                mic_peak2.store(mp2, std::memory_order_relaxed);
+
+                size_t max_count = 0;
+                bool any_enabled = false;
+                for (size_t i = 0; i < MAX_AUDIO_SOURCES; i++) {
+                    if (!sources[i].enabled) continue;
+                    any_enabled = true;
+                    if (sources[i].fifo.count > max_count) max_count = sources[i].fifo.count;
+                }
+                if (any_enabled && expected_frames > total_frames_written + AUDIO_GAP_FILL_FRAMES) {
+                    size_t deficit = (size_t)std::min<uint64_t>((expected_frames - total_frames_written) * 2, 8192);
+                    for (size_t i = 0; i < MAX_AUDIO_SOURCES; i++) {
+                        if (!sources[i].enabled) continue;
+                        if (sources[i].fifo.count < deficit) sources[i].fifo.pad_zeros(deficit - sources[i].fifo.count);
+                        if (sources[i].fifo.count > max_count) max_count = sources[i].fifo.count;
+                    }
+                }
+                for (size_t i = 0; i < MAX_AUDIO_SOURCES; i++) {
+                    if (!sources[i].enabled) continue;
+                    if (max_count > sources[i].fifo.count + 1920) {
+                        sources[i].fifo.pad_zeros((max_count - sources[i].fifo.count) & ~(size_t)1);
+                    }
+                }
+
+                size_t min_count = max_count;
+                for (size_t i = 0; i < MAX_AUDIO_SOURCES; i++) {
+                    if (!sources[i].enabled) continue;
+                    if (sources[i].fifo.count < min_count) min_count = sources[i].fifo.count;
+                }
+
+                while (any_enabled && min_count >= 2 && total_frames_written < max_allowed_frames) {
+                    size_t pair_n = std::min<size_t>(min_count, 2048) & ~(size_t)1;
+                    if (pair_n == 0) break;
+                    std::fill(chunk_mix.begin(), chunk_mix.begin() + pair_n, 0.0f);
+                    std::fill(chunk_sys.begin(), chunk_sys.begin() + pair_n, 0.0f);
+                    std::fill(chunk_mic.begin(), chunk_mic.begin() + pair_n, 0.0f);
+                    bool has_mic = false, has_sys = false;
+                    for (size_t i = 0; i < MAX_AUDIO_SOURCES; i++) {
+                        AudioSource& s = sources[i];
+                        if (!s.enabled) continue;
+                        s.fifo.read(chunk_src[i].data(), pair_n);
+                        if (s.track >= 0) {
+                            std::lock_guard<std::mutex> lk(mux_mutex);
+                            if (mux) ffmpeg_muxer_write_audio_samples_track(mux, s.track, chunk_src[i].data(), (uint32_t)(pair_n / 2), 0);
+                        }
+                        if (s.is_mic) {
+                            has_mic = true;
+                            for (size_t k = 0; k < pair_n; k++) {
+                                chunk_mic[k] += chunk_src[i][k];
+                                chunk_mix[k] += chunk_src[i][k];
+                            }
+                        } else {
+                            has_sys = true;
+                            for (size_t k = 0; k < pair_n; k++) {
+                                chunk_sys[k] += chunk_src[i][k];
+                                chunk_mix[k] += chunk_src[i][k];
+                            }
+                        }
+                    }
+                    for (size_t k = 0; k < pair_n; k++) {
+                        chunk_mix[k] = clamp_v(chunk_mix[k], -1.0f, 1.0f);
+                        chunk_sys[k] = clamp_v(chunk_sys[k], -1.0f, 1.0f);
+                        chunk_mic[k] = clamp_v(chunk_mic[k], -1.0f, 1.0f);
+                    }
+                    bool split_mic_sys = wav_active && has_mic && has_sys;
+                    {
+                        std::lock_guard<std::mutex> lk(mux_mutex);
+                        if (mux) {
+                            const float* main_ptr = split_mic_sys ? chunk_mic.data() : chunk_mix.data();
+                            ffmpeg_muxer_write_audio_samples_track(mux, SOURCE_MIX_TRACK, main_ptr, (uint32_t)(pair_n / 2), 0);
+                        }
+                        if (stream_mux) {
+                            ffmpeg_muxer_write_audio_samples_track(stream_mux, SOURCE_MIX_TRACK, chunk_mix.data(), (uint32_t)(pair_n / 2), 0);
+                        }
+                    }
+                    if (wav_active) {
+                        wav_out.write_samples_f32(has_sys ? chunk_sys.data() : chunk_mix.data(), pair_n);
+                    }
+                    total_frames_written += pair_n / 2;
+                    did_read = true;
+                    min_count = 2048;
+                    for (size_t i = 0; i < MAX_AUDIO_SOURCES; i++) {
+                        if (!sources[i].enabled) continue;
+                        if (sources[i].fifo.count < min_count) min_count = sources[i].fifo.count;
+                    }
+                }
+
+                if (total_frames_written >= max_allowed_frames) {
+                    for (size_t i = 0; i < MAX_AUDIO_SOURCES; i++) {
+                        if (sources[i].enabled && sources[i].fifo.count > AUDIO_BACKLOG_TRIM_FLOATS) {
+                            sources[i].fifo.discard(sources[i].fifo.count - AUDIO_BACKLOG_KEEP_FLOATS);
+                        }
+                    }
+                }
+
+                if (!any_enabled && expected_frames > total_frames_written + AUDIO_GAP_FILL_FRAMES) {
+                    size_t chunk_f = (size_t)std::min<uint64_t>(expected_frames - total_frames_written, 960);
+                    size_t float_n = chunk_f * 2;
+                    std::fill(chunk_mix.begin(), chunk_mix.begin() + float_n, 0.0f);
+                    {
+                        std::lock_guard<std::mutex> lk(mux_mutex);
+                        if (mux) ffmpeg_muxer_write_audio_samples_track(mux, SOURCE_MIX_TRACK, chunk_mix.data(), (uint32_t)chunk_f, 0);
+                    }
+                    if (wav_active) wav_out.write_samples_f32(chunk_mix.data(), float_n);
+                    total_frames_written += chunk_f;
+                    did_read = true;
+                }
+
+                Sleep(did_read ? 3 : 5);
             }
-            sys_cap.destroy();
-            mic_cap.destroy();
+
+            for (size_t i = 0; i < MAX_AUDIO_SOURCES; i++) {
+                if (sources[i].proc_cap) process_audio_close(sources[i].proc_cap);
+                sources[i].cap.destroy();
+            }
+            leave_mmcss(mmcss);
             CoUninitialize();
         });
 
@@ -943,57 +1892,32 @@ struct BloodPipeline {
 
     void stop() {
         if (!running.exchange(false, std::memory_order_acq_rel)) return;
+        paused.store(false, std::memory_order_release);
+        pause_begin_ns.store(0, std::memory_order_release);
+        capture_active.store(false, std::memory_order_release);
+        audio_active.store(false, std::memory_order_release);
         if (cap_thread.joinable()) cap_thread.join();
         if (aud_thread.joinable()) aud_thread.join();
+        encoder_active.store(false, std::memory_order_release);
+        if (frame_ready_event) SetEvent(frame_ready_event);
+        if (enc_thread.joinable()) enc_thread.join();
+        if (frame_ready_event) { CloseHandle(frame_ready_event); frame_ready_event = nullptr; }
         timeEndPeriod(1);
         cleanup();
         stream_live.store(false, std::memory_order_release);
     }
 
     void cleanup() {
+        if (wav_active) { wav_out.close(); wav_active = false; }
         if (stream_mux) { ffmpeg_muxer_close(stream_mux); stream_mux = nullptr; }
         if (mux) { ffmpeg_muxer_close(mux); mux = nullptr; }
         if (enc) { ffmpeg_encoder_destroy(enc); enc = nullptr; }
         if (wgc_tex) { wgc_tex->Release(); wgc_tex = nullptr; }
         if (wgc) { wgc_capture_destroy(wgc); wgc = nullptr; }
+        game_cap.destroy();
         dxgi.destroy();
     }
 };
-
-extern "C" void lifescreen_dsp_test_mic_process_ex(
-    float* samples,
-    uint32_t frame_count,
-    uint32_t channels,
-    float sample_rate,
-    bool noise_suppression,
-    uint32_t ns_mode,
-    float ns_strength,
-    bool compressor,
-    float comp_amount,
-    float gain_db,
-    float volume
-) {
-    (void)sample_rate;
-    (void)ns_mode;
-    uint32_t total = frame_count * channels;
-    if (!samples || total == 0) return;
-    float gain = std::pow(10.0f, gain_db / 20.0f) * volume;
-    float gate_thr = noise_suppression ? (0.005f + 0.03f * clamp_v(ns_strength, 0.0f, 1.0f)) : 0.0f;
-    float comp_thr = compressor ? (0.65f - 0.35f * clamp_v(comp_amount, 0.0f, 1.0f)) : 1.0f;
-    for (uint32_t i = 0; i < total; i++) {
-        float s = samples[i] * gain;
-        float a = std::fabs(s);
-        if (noise_suppression && a < gate_thr) {
-            s *= 0.05f;
-        }
-        if (compressor && a > comp_thr) {
-            float sign = (s < 0.0f) ? -1.0f : 1.0f;
-            float excess = a - comp_thr;
-            s = sign * (comp_thr + excess / (1.0f + excess * 3.0f));
-        }
-        samples[i] = clamp_v(s, -1.0f, 1.0f);
-    }
-}
 
 extern "C" uint32_t ls_host_probe_encoders(void) {
     return ffmpeg_bridge_probe_encoders();
@@ -1015,23 +1939,26 @@ extern "C" int32_t ls_host_run_headless(uint32_t secs) {
     st.target_bitrate_kbps = 15000;
     st.encoder_choice = 6;
     st.record_system_audio = true;
+    std::vector<AudioDevEntry> empty_devs;
     BloodPipeline pipe;
-    bool ok = pipe.start(st, "blood_full_headless.mkv", nullptr, nullptr);
+    bool ok = pipe.start(st, "blood_full_headless.mkv", nullptr, empty_devs, empty_devs);
     if (ok) {
         Sleep((secs > 0 ? secs : 2) * 1000);
         pipe.stop();
     }
-    printf("Blood headless: ok=%d captured=%llu encoded=%llu bytes=%llu\n",
+    printf("Blood headless: ok=%d captured=%llu encoded=%llu dropped=%llu bytes=%llu\n",
         ok ? 1 : 0,
         (unsigned long long)pipe.captured_frames.load(),
         (unsigned long long)pipe.encoded_frames.load(),
+        (unsigned long long)pipe.dropped_frames.load(),
         (unsigned long long)pipe.file_bytes.load());
     CoUninitialize();
     return ok ? 1 : 0;
 }
 
 static LONG WINAPI ls_crash_filter(EXCEPTION_POINTERS* info) {
-    HANDLE hf = CreateFileA("lifescreen_blood_crash.log", GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    std::string log_path = get_config_dir() + "\\crash.log";
+    HANDLE hf = CreateFileA(log_path.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (hf != INVALID_HANDLE_VALUE) {
         char buf[256];
         DWORD code = (info && info->ExceptionRecord) ? info->ExceptionRecord->ExceptionCode : 0;
@@ -1052,7 +1979,7 @@ extern "C" int32_t ls_host_run_app(uint32_t headless_ms) {
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     SetProcessDpiAwarenessContext((DPI_AWARENESS_CONTEXT)-4);
 
-    if (!imgui_window_create(1080, 740, "LifeScreen Recorder (Blood 0.0.25)")) {
+    if (!imgui_window_create(1080, 740, "LifeScreen Recorder")) {
         CoUninitialize();
         return 0;
     }
@@ -1088,9 +2015,10 @@ extern "C" int32_t ls_host_run_app(uint32_t headless_ms) {
     else { st.encoder_choice = 6; st.encoder_backend = 3; }
 
     st.capture_cursor = true;
-    st.target_fps = 60;
+    st.low_end_mode = detect_low_end_hardware();
+    st.target_fps = st.low_end_mode ? 30 : 60;
     st.quality_cqp = 20;
-    st.target_bitrate_kbps = 15000;
+    st.target_bitrate_kbps = st.low_end_mode ? 6000 : 15000;
     st.encoder_preset = 1;
     st.keyframe_interval_secs = 2;
     st.qsv_low_power = true;
@@ -1141,10 +2069,14 @@ extern "C" int32_t ls_host_run_app(uint32_t headless_ms) {
         strcpy(st.output_dir, ".");
     }
 
+    load_config(st);
+
     BloodPipeline pipe;
     DxgiCapture preview;
     uint64_t start_ms = qpc_now_ns() / 1000000ULL;
     uint64_t last_prev_ms = 0;
+    uint64_t last_meter_ms = 0;
+    float idle_sys1 = 0.0f, idle_sys2 = 0.0f, idle_mic1 = 0.0f, idle_mic2 = 0.0f;
 
     while (imgui_window_poll_events()) {
         uint64_t now_ms = qpc_now_ns() / 1000000ULL;
@@ -1171,6 +2103,26 @@ extern "C" int32_t ls_host_run_app(uint32_t headless_ms) {
             }
         }
 
+        if (!pipe.running.load() && (now_ms - last_meter_ms >= 60)) {
+            last_meter_ms = now_ms;
+            if (st.record_system_audio) {
+                std::wstring id = (st.selected_audio_output > 0 && (size_t)(st.selected_audio_output - 1) < outs.size()) ? outs[st.selected_audio_output - 1].id : L"";
+                idle_sys1 = std::min(1.0f, get_device_peak(eRender, id) * st.system_volume);
+            } else idle_sys1 = 0.0f;
+            if (st.record_system_audio2) {
+                std::wstring id = (st.selected_audio_output2 > 0 && (size_t)(st.selected_audio_output2 - 1) < outs.size()) ? outs[st.selected_audio_output2 - 1].id : L"";
+                idle_sys2 = std::min(1.0f, get_device_peak(eRender, id) * st.system_volume2);
+            } else idle_sys2 = 0.0f;
+            if (st.record_microphone) {
+                std::wstring id = (st.selected_audio_input > 0 && (size_t)(st.selected_audio_input - 1) < ins.size()) ? ins[st.selected_audio_input - 1].id : L"";
+                idle_mic1 = std::min(1.0f, get_device_peak(eCapture, id) * st.mic_volume);
+            } else idle_mic1 = 0.0f;
+            if (st.record_microphone2) {
+                std::wstring id = (st.selected_audio_input2 > 0 && (size_t)(st.selected_audio_input2 - 1) < ins.size()) ? ins[st.selected_audio_input2 - 1].id : L"";
+                idle_mic2 = std::min(1.0f, get_device_peak(eCapture, id) * st.mic_volume2);
+            } else idle_mic2 = 0.0f;
+        }
+
         if (st.action_refresh_windows_requested) {
             st.action_refresh_windows_requested = false;
             wins = list_windows();
@@ -1181,6 +2133,18 @@ extern "C" int32_t ls_host_run_app(uint32_t headless_ms) {
             if (st.selected_window >= st.window_count) st.selected_window = 0;
         }
 
+        if (st.action_language_changed) {
+            st.action_language_changed = false;
+            st.language = clamp_v(st.language, 0, 17);
+            save_config(st);
+        }
+
+        if (st.action_settings_changed) {
+            st.action_settings_changed = false;
+            if (pipe.running.load()) pipe.update_live_audio_cfg(st);
+            save_config(st);
+        }
+
         if (st.action_start_requested) {
             st.action_start_requested = false;
             if (!pipe.running.load()) {
@@ -1188,15 +2152,17 @@ extern "C" int32_t ls_host_run_app(uint32_t headless_ms) {
                 if (st.output_dir[0] != '\0') {
                     SHCreateDirectoryExA(nullptr, st.output_dir, nullptr);
                 }
-                static const char* exts[] = { "mkv", "mp4", "mov", "webm", "wmv", "flv", "f4v", "m2ts", "mp4" };
-                const char* ext = exts[clamp_v(st.container_format, 0, 8)];
+                static const char* exts[] = { "mkv", "mp4", "mov", "webm", "wmv", "flv", "f4v", "m2ts" };
+                const char* ext = exts[clamp_v(st.container_format, 0, 7)];
+                SYSTEMTIME lt;
+                GetLocalTime(&lt);
                 char out_file[512];
-                snprintf(out_file, sizeof(out_file), "%s\\LifeScreen_Blood_%llu.%s",
-                    st.output_dir[0] ? st.output_dir : ".", (unsigned long long)now_ms, ext);
+                snprintf(out_file, sizeof(out_file), "%s\\LifeScreen_%04d-%02d-%02d_%02d-%02d-%02d.%s",
+                    st.output_dir[0] ? st.output_dir : ".",
+                    lt.wYear, lt.wMonth, lt.wDay, lt.wHour, lt.wMinute, lt.wSecond, ext);
                 strncpy(st.last_recorded_path, out_file, sizeof(st.last_recorded_path) - 1);
                 HWND th = (st.selected_window >= 0 && st.selected_window < (int)wins.size()) ? wins[st.selected_window].hwnd : nullptr;
-                HMONITOR tm = (st.selected_monitor >= 0 && st.selected_monitor < (int)mons.size()) ? mons[st.selected_monitor].hmon : nullptr;
-                pipe.start(st, out_file, th, tm);
+                pipe.start(st, out_file, th, outs, ins);
             }
         }
 
@@ -1215,7 +2181,9 @@ extern "C" int32_t ls_host_run_app(uint32_t headless_ms) {
             ShellExecuteA(nullptr, "open", st.output_dir[0] ? st.output_dir : ".", nullptr, nullptr, SW_SHOWNORMAL);
         }
 
-        st.state = pipe.running.load() ? (pipe.paused.load() ? 3 : 2) : 0;
+        bool is_rec = pipe.running.load();
+        if (is_rec) pipe.update_live_audio_cfg(st);
+        st.state = is_rec ? (pipe.paused.load() ? 3 : 2) : 0;
         st.stream_is_live = pipe.stream_live.load();
         st.duration_sec = (double)pipe.duration_ns.load() / 1e9;
         st.file_bytes = pipe.file_bytes.load();
@@ -1224,8 +2192,10 @@ extern "C" int32_t ls_host_run_app(uint32_t headless_ms) {
         st.dropped_frames = pipe.dropped_frames.load();
         st.current_fps = (st.duration_sec > 0.1) ? (float)(st.encoded_frames / st.duration_sec) : 0.0f;
         st.bitrate_kbps = (st.duration_sec > 0.5) ? (uint32_t)((st.file_bytes * 8.0) / (st.duration_sec * 1000.0)) : 0u;
-        st.sys_audio_level = pipe.running.load() ? std::min(1.0f, pipe.sys_peak.load() * st.system_volume) : 0.0f;
-        st.mic_audio_level = pipe.running.load() ? std::min(1.0f, pipe.mic_peak.load() * st.mic_volume) : 0.0f;
+        st.sys_audio_level = is_rec ? pipe.sys_peak.load() : idle_sys1;
+        st.sys_audio_level2 = is_rec ? pipe.sys_peak2.load() : idle_sys2;
+        st.mic_audio_level = is_rec ? pipe.mic_peak.load() : idle_mic1;
+        st.mic_audio_level2 = is_rec ? pipe.mic_peak2.load() : idle_mic2;
 
         imgui_window_begin_frame();
         imgui_window_render_ui(&st);
