@@ -40,7 +40,7 @@ Package {
                 "vendor/dcimgui/backends",
             ]
             lib_dirs: ["vendor/ffmpeg/lib"]
-            c_flags: ["-O2"]
+            c_flags: ["-O2", "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"]
             libs: [
                 "avcodec",
                 "avformat",

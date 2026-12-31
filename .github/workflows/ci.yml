@@ -98,7 +98,7 @@ jobs:
           blood build --release -o blood-out\bin\lifescreen.exe
           if ($LASTEXITCODE -ne 0) { throw "blood build failed" }
           $clangxx = Join-Path (Split-Path $env:BLOOD_CC) "clang++.exe"
-          & $clangxx -shared -O2 -std=c++17 -I src\platform\windows\hook src\platform\windows\hook\hook_main.cpp -o blood-out\bin\lifescreen_hook64.dll -ld3d11 -ld3d12 -ldxgi -lkernel32 -luser32 -lgdi32
+          & $clangxx -shared -O2 -std=c++17 -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH -I src\platform\windows\hook src\platform\windows\hook\hook_main.cpp -o blood-out\bin\lifescreen_hook64.dll -ld3d11 -ld3d12 -ldxgi -lkernel32 -luser32 -lgdi32
           if ($LASTEXITCODE -ne 0) { throw "hook dll build failed" }
           foreach ($pat in @("avcodec-*.dll", "avformat-*.dll", "avutil-*.dll", "swresample-*.dll", "swscale-*.dll")) {
             Copy-Item "vendor\ffmpeg\bin\$pat" blood-out\bin\ -Force
