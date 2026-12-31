@@ -119,15 +119,31 @@ jobs:
             choco install innosetup --no-progress -y
           }
           $issPath = "installer\lifescreen_setup.iss"
-          $issLines = Get-Content $issPath
+          $issLines = Get-Content $issPath -Encoding UTF8
+          $skippedLangs = @()
           $filtered = foreach ($line in $issLines) {
-            if ($line -match 'MessagesFile:\s*"compiler:Languages\\([^"]+)"') {
-              $islFile = Join-Path "$isccDir\Languages" $Matches[1]
+            if ($line -match '^\s*Name:\s*"([^"]+)";\s*MessagesFile:\s*"compiler:Languages\\([^"]+)"') {
+              $langKey = $Matches[1]
+              $islFile = Join-Path "$isccDir\Languages" $Matches[2]
               if (Test-Path $islFile) {
                 $line
+              } else {
+                $skippedLangs += $langKey
               }
             } else {
               $line
+            }
+          }
+          if ($skippedLangs.Count -gt 0) {
+            $filtered = foreach ($line in $filtered) {
+              $drop = $false
+              foreach ($sk in $skippedLangs) {
+                if ($line -match "^\s*$([regex]::Escape($sk))\.") {
+                  $drop = $true
+                  break
+                }
+              }
+              if (-not $drop) { $line }
             }
           }
           $filtered | Set-Content $issPath -Encoding UTF8

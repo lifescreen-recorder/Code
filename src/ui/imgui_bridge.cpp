@@ -1315,6 +1315,8 @@ static bool g_trayOpenFolderReq = false;
 static bool g_trayIsRecording = false;
 static bool g_trayIsPaused = false;
 static int g_trayLang = 0;
+static bool g_closeToTray = false;
+static bool g_forceExit = false;
 static bool g_showLiveCamPanel = true;
 
 #define WM_LIFESCREEN_TRAY (WM_APP + 77)
@@ -1614,6 +1616,7 @@ static DWORD WINAPI update_download_thread_proc(LPVOID param) {
         InterlockedExchange(&g_updateProgressPct, 100);
         InterlockedExchange(&g_updateState, 5);
         ShellExecuteW(NULL, L"open", out_path, NULL, NULL, SW_SHOWNORMAL);
+        g_forceExit = true;
         if (g_hWnd) PostMessageW(g_hWnd, WM_CLOSE, 0, 0);
     } else {
         open_latest_release_page();
@@ -1664,6 +1667,7 @@ static LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
                     g_trayOpenFolderReq = true;
                     return 0;
                 case IDM_TRAY_EXIT:
+                    g_forceExit = true;
                     PostMessageW(hWnd, WM_CLOSE, 0, 0);
                     return 0;
             }
@@ -1691,6 +1695,14 @@ static LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
         case WM_SYSCOMMAND:
             if ((wParam & 0xfff0) == SC_KEYMENU) return 0;
             break;
+        case WM_CLOSE:
+            if (g_closeToTray && !g_forceExit) {
+                ensure_tray_icon();
+                ShowWindow(hWnd, SW_HIDE);
+                return 0;
+            }
+            DestroyWindow(hWnd);
+            return 0;
         case WM_DESTROY:
             PostQuitMessage(0);
             g_bExitRequested = true;
@@ -2751,6 +2763,7 @@ void imgui_window_render_ui(UiState* state) {
     g_trayIsRecording = is_recording;
     g_trayIsPaused = (state->state == 3);
     g_trayLang = lang;
+    g_closeToTray = state->close_to_tray;
     if (g_trayOpenFolderReq) {
         g_trayOpenFolderReq = false;
         state->action_open_folder_requested = true;
@@ -3022,20 +3035,11 @@ void imgui_window_render_ui(UiState* state) {
         ImVec2 theme_sz = ImGui::CalcTextSize(theme_btn_lbl);
         float theme_btn_w = theme_sz.x + 20.0f;
 
-        const char* tray_btn_lbl = ic("\xEE\xA4\xA1", tr(lang, "Tray", "Трей", "托盘", "Tray", "Barre", "Zasobnik"));
-        ImVec2 tray_sz = ImGui::CalcTextSize(tray_btn_lbl);
-        float tray_btn_w = tray_sz.x + 22.0f;
-
         ImVec2 badge_size = ImGui::CalcTextSize(status_badge_text);
         float pill_w = badge_size.x + 34.0f;
         float pill_h = 24.0f;
-        float right_x = (float)win_w - pill_w - theme_btn_w - tray_btn_w - 36.0f;
+        float right_x = (float)win_w - pill_w - theme_btn_w - 28.0f;
         ImGui::SameLine(right_x);
-        if (ImGui::SmallButton(tray_btn_lbl)) {
-            ensure_tray_icon();
-            ShowWindow(g_hWnd, SW_HIDE);
-        }
-        ImGui::SameLine();
         if (ImGui::SmallButton(theme_btn_lbl)) {
             apply_studio_theme((g_uiTheme + 1) % 3);
         }
@@ -5739,7 +5743,7 @@ tr(lang, "MOV (*.mov - Video Editing / QuickTime)", "MOV (*.mov - Монтаж �
                 if (ImGui::BeginTabItem(ic("\xEE\x9D\xB4", tr(lang, "Language", "Мова", "语言", "Sprache", "Langue", "Język")))) {
                     ImGui::Spacing();
                     ImGui::PushStyleColor(ImGuiCol_ChildBg, theme_card_bg());
-                    ImGui::BeginChild("LangSettingsCard", ImVec2(0, 380), true);
+                    ImGui::BeginChild("LangSettingsCard", ImVec2(0, 470), true);
                     {
                         ImGui::TextColored(theme_section_color(), "%s",
                             tr(lang,
@@ -5774,6 +5778,38 @@ tr(lang, "MOV (*.mov - Video Editing / QuickTime)", "MOV (*.mov - Монтаж �
                         if (ImGui::Combo("##LanguageCombo", &state->language, languages, 18)) {
                             state->action_language_changed = true;
                         }
+
+                        ImGui::Spacing();
+                        ImGui::Separator();
+                        ImGui::Spacing();
+
+                        ImGui::TextColored(theme_section_color(), "%s",
+                            tr(lang,
+                                "System Tray:",
+                                "Системний трей:",
+                                "系统托盘:",
+                                "System-Tray:",
+                                "Zone de notification :",
+                                "Zasobnik systemowy:"));
+                        ImGui::Spacing();
+                        if (ImGui::Checkbox(tr(lang,
+                                "Minimize to system tray when closing window",
+                                "Ховати в трей при закритті програми",
+                                "关闭窗口时最小化到系统托盘",
+                                "Beim Schließen in den Infobereich minimieren",
+                                "Réduire dans la zone de notification à la fermeture",
+                                "Minimalizuj do zasobnika przy zamykaniu okna"), &state->close_to_tray)) {
+                            g_closeToTray = state->close_to_tray;
+                            state->action_settings_changed = true;
+                        }
+                        ImGui::TextDisabled("%s",
+                            tr(lang,
+                                "When enabled, you can fully exit only from the tray icon menu (Exit).",
+                                "Коли увімкнено, повністю закрити програму можна лише через меню трею (Вихід).",
+                                "启用后，只能通过托盘图标菜单（退出）完全关闭程序。",
+                                "Wenn aktiv, kann das Programm nur über das Tray-Menü (Beenden) geschlossen werden.",
+                                "Si activé, quittez complètement via le menu de la barre d'état (Quitter).",
+                                "Po włączeniu aplikację można zamknąć całkowicie tylko z menu zasobnika (Wyjdź)."));
 
                         ImGui::Spacing();
                         ImGui::Separator();

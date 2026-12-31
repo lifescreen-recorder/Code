@@ -150,6 +150,44 @@ static int lang_index_from_code(const std::string& code) {
     return 0;
 }
 
+static int detect_system_language() {
+    wchar_t loc[LOCALE_NAME_MAX_LENGTH] = {0};
+    if (GetUserDefaultLocaleName(loc, LOCALE_NAME_MAX_LENGTH) > 0) {
+        std::string s = wide_to_utf8(loc);
+        if (!s.empty()) {
+            int idx = lang_index_from_code(s);
+            if (idx != 0 || s.rfind("en", 0) == 0) return idx;
+        }
+    }
+    LANGID lid = GetUserDefaultUILanguage();
+    WORD pri = PRIMARYLANGID(lid);
+    WORD sub = SUBLANGID(lid);
+    switch (pri) {
+        case LANG_UKRAINIAN: return 1;
+        case LANG_CHINESE:
+            if (sub == SUBLANG_CHINESE_TRADITIONAL || sub == SUBLANG_CHINESE_HONGKONG || sub == SUBLANG_CHINESE_MACAU) return 7;
+            return 2;
+        case LANG_GERMAN: return 3;
+        case LANG_FRENCH: return 4;
+        case LANG_POLISH: return 5;
+        case LANG_PORTUGUESE: return 6;
+        case LANG_JAPANESE: return 8;
+        case LANG_KOREAN: return 9;
+        case LANG_ROMANIAN:
+            if (sub == 2) return 10;
+            return 11;
+        case LANG_SPANISH: return 12;
+        case LANG_NORWEGIAN: return 13;
+        case LANG_ENGLISH:
+            if (sub == SUBLANG_ENGLISH_UK) return 14;
+            return 0;
+        case LANG_HINDI: return 15;
+        case LANG_ARABIC: return 16;
+        case LANG_HEBREW: return 17;
+        default: return 0;
+    }
+}
+
 static bool detect_low_end_hardware() {
     MEMORYSTATUSEX ms = {};
     ms.dwLength = sizeof(ms);
@@ -254,7 +292,8 @@ static void save_config(const UiState& st) {
         "  \"stream_service\": %d,\n"
         "  \"stream_url\": \"%s\",\n"
         "  \"stream_record_local\": %s,\n"
-        "  \"stream_bitrate_kbps\": %d\n"
+        "  \"stream_bitrate_kbps\": %d,\n"
+        "  \"close_to_tray\": %s\n"
         "}\n",
         LANG_CODES[li],
         json_escape(st.output_dir).c_str(),
@@ -297,7 +336,8 @@ static void save_config(const UiState& st) {
         st.stream_service,
         json_escape(st.stream_url).c_str(),
         st.stream_record_local ? "true" : "false",
-        st.stream_bitrate_kbps
+        st.stream_bitrate_kbps,
+        st.close_to_tray ? "true" : "false"
     );
     fclose(f);
 }
@@ -359,6 +399,7 @@ static void load_config(UiState& st) {
     if (json_get_raw(j, "stream_url", v)) strncpy(st.stream_url, v.c_str(), sizeof(st.stream_url) - 1);
     if (json_get_raw(j, "stream_record_local", v)) st.stream_record_local = (v == "true");
     if (json_get_raw(j, "stream_bitrate_kbps", v)) st.stream_bitrate_kbps = clamp_v(atoi(v.c_str()), 500, 50000);
+    if (json_get_raw(j, "close_to_tray", v)) st.close_to_tray = (v == "true");
 }
 
 struct WavWriter {
@@ -2073,6 +2114,7 @@ extern "C" int32_t ls_host_run_app(uint32_t headless_ms) {
         strcpy(st.output_dir, ".");
     }
 
+    st.language = detect_system_language();
     load_config(st);
 
     BloodPipeline pipe;

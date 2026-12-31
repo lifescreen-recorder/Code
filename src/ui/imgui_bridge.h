@@ -179,6 +179,7 @@ typedef struct {
     bool stream_record_local;
     bool stream_is_live;
     int stream_bitrate_kbps;
+    bool close_to_tray;
 } UiState;
 
 // Native Win32 Window & DX11 LifeCycle
