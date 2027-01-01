@@ -1,3 +1,29 @@
+## [v0.1.6] - 2027-01-01
+
+### Changes:
+* feat(blood): extract 424 i18n strings, replace C++ DSP with Blood FFT engine, move UI themes/telemetry/semver to Blood ([ee071db](https://github.com/lifescreen-recorder/Code/commit/ee071db89815cf3ad67d44cd1f958f84236dab8a)) by @BANSAFAn
+* feat(blood): migrate DSP math, resampler, 18-lang locale, stream presets, and 8 @export bindings to Blood ([1f51f85](https://github.com/lifescreen-recorder/Code/commit/1f51f855ad95edbe4a471824f7bb1cd4995e4843)) by @BANSAFAn
+* feat(tray,i18n,installer): close-to-tray setting, OS locale auto-detect, modern animated installer ([c49b115](https://github.com/lifescreen-recorder/Code/commit/c49b115aa3f7e445e65338079dc574e7c55309c6)) by @BANSAFAn
+* fix(ci): allow Clang 20 with MSVC 14.52 STL headers on windows-latest ([2eee41b](https://github.com/lifescreen-recorder/Code/commit/2eee41bbfd57a33e99c1d014f460ec20afdcb8d2)) by @BANSAFAn
+* chore: sync version 0.1.5, hide console on GUI launch, update README and POSIX stubs ([d9694a5](https://github.com/lifescreen-recorder/Code/commit/d9694a51407c570261331e684816c3c45de5a3d3)) by @BANSAFAn
+* chore: remove custom encoder, complete Zig-to-Blood migration, switch CI/CD to Blood ([5dc8f1e](https://github.com/lifescreen-recorder/Code/commit/5dc8f1e2bfb740998dcfa5ead25bd5add162eb92)) by @BANSAFAn
+* fix(stability): WASAPI device-lost reconnect, atomic audio-done sync, pause math, and SEH crash log ([1abe841](https://github.com/lifescreen-recorder/Code/commit/1abe84102e89e5f083b4b5f067c397bb9f6d6c05)) by @BANSAFAn
+* perf(qneo): zero-alloc 64-bit tile deltas, single-pass I420, DXGI capture, and WASAPI silence sync ([73dc11f](https://github.com/lifescreen-recorder/Code/commit/73dc11f614f5fa5ae848cad68cba890f71a16c62)) by @BANSAFAn
+* fix(qneo): record real wall-clock fps_milli and mux WASAPI 48kHz stereo audio into mp4 ([c0de2b5](https://github.com/lifescreen-recorder/Code/commit/c0de2b57dbea138e40204be24e6e9647fd37fbac)) by @BANSAFAn
+* feat(codec,ui): fix full-color I420 Y/U/V in QNEOqwyenxen and integrate into app encoder menu ([539f8f6](https://github.com/lifescreen-recorder/Code/commit/539f8f6a285d06999e62b2ebcf4d48940031815a)) by @BANSAFAn
+* feat(codec): add QNEOqwyenxen v2.1.0 multi-frame .qneo recorder and FFmpeg .mp4 transcoder ([83e3131](https://github.com/lifescreen-recorder/Code/commit/83e3131ad271fd4bc0bc802182587450e0c56003)) by @BANSAFAn
+* feat(codec): upgrade QNEOqwyenxen to v2.0.0 with 16x16 tile-delta, I420 4:2:0, PSNR, and live screen bench ([2f9aff1](https://github.com/lifescreen-recorder/Code/commit/2f9aff192768377996803415b1e30d8babe7f609)) by @BANSAFAn
+* feat(codec): add QNEOqwyenxen v1.0.0 adaptive Blood codec and 1080p benchmark ([83b09f8](https://github.com/lifescreen-recorder/Code/commit/83b09f8b5c6de8bf13e649cc4709feb1071748d9)) by @BANSAFAn
+* feat(ui,codec,stability): dynamic keybind labels, stream scenes/widgets, photo tools, LSV1 codec, and DXGI recovery ([363b209](https://github.com/lifescreen-recorder/Code/commit/363b209f61c8d363fc3b70ced2960ff2acb87ad0)) by @BANSAFAn
+* feat(blood): build full release LifeScreen v0.1.5 with Blood 0.0.25, ImGui DX11, FFmpeg D3D11VA, WGC, and WASAPI ([4d921b4](https://github.com/lifescreen-recorder/Code/commit/4d921b466095f5068ec8c4b4a52cf9bb6ebc95d8)) by @BANSAFAn
+* feat(blood): add window source picker, mic detection/dshow recording, and clickable tray notifications ([a8f9673](https://github.com/lifescreen-recorder/Code/commit/a8f9673e6a29fd1717648cd5751269029b3ac507)) by @BANSAFAn
+* feat(blood): build full dark studio UI with hotkeys, live stream, config persistence, and i18n ([5330ea1](https://github.com/lifescreen-recorder/Code/commit/5330ea1dcec489e99fea65f55d16f1d40d99a7f0)) by @BANSAFAn
+* feat(blood): add rounded dark UI buttons, FPS selector, timer, and FFmpeg MKV recording ([ba5ce3c](https://github.com/lifescreen-recorder/Code/commit/ba5ce3c29ce26ebdbb5c9922abdcc41fbced9675)) by @BANSAFAn
+* feat(blood): polish dark Win32 UI, tray actions, and add Inno Setup script ([c40d0ca](https://github.com/lifescreen-recorder/Code/commit/c40d0ca89b2f4aff91921469e4e8e5fa1f6a57a4)) by @BANSAFAn
+* feat(blood): add Win32 GUI window, system tray, and CLI mode ([88136ff](https://github.com/lifescreen-recorder/Code/commit/88136ff93456bd4d32f2f67329ca2804aa16b5b7)) by @BANSAFAn
+* feat(blood): port core modules and Win32 GDI/QPC FFI bridge ([e8f2765](https://github.com/lifescreen-recorder/Code/commit/e8f276510e1a23923cec56932c83d859b3682477)) by @BANSAFAn
+* fix(ci): filter missing Inno Setup language files and enforce installer build check ([4d2ae6b](https://github.com/lifescreen-recorder/Code/commit/4d2ae6bddc0bbc8a775a792a72af5870d8295491)) by @BANSAFAn
+
 ## [v0.1.5] - 2026-12-27
 
 ### Changes:

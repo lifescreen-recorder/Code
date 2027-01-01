@@ -1,6 +1,6 @@
 Package {
     name: "lifescreen"
-    version: "0.1.5"
+    version: "0.1.6"
     entry: "lifescreen_blood.main"
     ffi: Ffi {
         symbols: [
