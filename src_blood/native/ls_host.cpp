@@ -30,6 +30,13 @@
 #include "hook_ipc.h"
 #include "audio_dsp_engine.h"
 
+extern "C" {
+    int32_t blood_lang_win32_to_index(uint32_t pri, uint32_t sub);
+    int32_t blood_is_low_end_hw(uint64_t ram_gb, uint32_t cpu_cores);
+    uint64_t blood_calc_frame_slot(uint64_t media_ns, uint64_t interval_ns, uint64_t min_slot);
+    uint64_t blood_calc_expected_frames(uint64_t elapsed_ns, uint32_t sample_rate);
+}
+
 static constexpr uint32_t MIX_SAMPLE_RATE = 48000;
 static constexpr size_t MAX_AUDIO_SOURCES = 4;
 static constexpr int SOURCE_MIX_TRACK = 0;
@@ -160,32 +167,7 @@ static int detect_system_language() {
         }
     }
     LANGID lid = GetUserDefaultUILanguage();
-    WORD pri = PRIMARYLANGID(lid);
-    WORD sub = SUBLANGID(lid);
-    switch (pri) {
-        case LANG_UKRAINIAN: return 1;
-        case LANG_CHINESE:
-            if (sub == SUBLANG_CHINESE_TRADITIONAL || sub == SUBLANG_CHINESE_HONGKONG || sub == SUBLANG_CHINESE_MACAU) return 7;
-            return 2;
-        case LANG_GERMAN: return 3;
-        case LANG_FRENCH: return 4;
-        case LANG_POLISH: return 5;
-        case LANG_PORTUGUESE: return 6;
-        case LANG_JAPANESE: return 8;
-        case LANG_KOREAN: return 9;
-        case LANG_ROMANIAN:
-            if (sub == 2) return 10;
-            return 11;
-        case LANG_SPANISH: return 12;
-        case LANG_NORWEGIAN: return 13;
-        case LANG_ENGLISH:
-            if (sub == SUBLANG_ENGLISH_UK) return 14;
-            return 0;
-        case LANG_HINDI: return 15;
-        case LANG_ARABIC: return 16;
-        case LANG_HEBREW: return 17;
-        default: return 0;
-    }
+    return blood_lang_win32_to_index((uint32_t)PRIMARYLANGID(lid), (uint32_t)SUBLANGID(lid));
 }
 
 static bool detect_low_end_hardware() {
@@ -197,7 +179,7 @@ static bool detect_low_end_hardware() {
     }
     SYSTEM_INFO si = {};
     GetSystemInfo(&si);
-    return (ram_gb <= 6) || (si.dwNumberOfProcessors <= 4);
+    return blood_is_low_end_hw(ram_gb, (uint32_t)si.dwNumberOfProcessors) != 0;
 }
 
 static std::string json_escape(const char* s) {
@@ -1500,8 +1482,7 @@ struct BloodPipeline {
                 uint64_t now_ns = qpc_now_ns();
                 uint64_t media_ns = media_elapsed_ns(now_ns);
                 duration_ns.store(media_ns, std::memory_order_relaxed);
-                uint64_t slot = (media_ns + interval_ns / 2) / interval_ns;
-                if (slot < frame_idx) slot = frame_idx;
+                uint64_t slot = blood_calc_frame_slot(media_ns, interval_ns, frame_idx);
                 uint64_t grid_pts = slot * interval_ns;
 
                 ID3D11Texture2D* tex = nullptr;
@@ -1704,7 +1685,7 @@ struct BloodPipeline {
 
                 uint64_t now_ns = qpc_now_ns();
                 uint64_t elapsed_ns = media_elapsed_ns(now_ns);
-                uint64_t expected_frames = (elapsed_ns * MIX_SAMPLE_RATE) / 1000000000ULL;
+                uint64_t expected_frames = blood_calc_expected_frames(elapsed_ns, MIX_SAMPLE_RATE);
                 uint64_t max_allowed_frames = expected_frames + AUDIO_LEAD_LIMIT_FRAMES;
 
                 AudioCfgSnapshot cur;

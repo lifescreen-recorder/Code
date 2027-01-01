@@ -1,0 +1,176 @@
+namespace lifescreen_blood
+
+pub fn lang_win32_to_index_core(pri: u32, sub: u32) -> i32 {
+    if pri == 0x22 {
+        1
+    } else if pri == 0x04 {
+        if sub == 0x01 || sub == 0x03 || sub == 0x05 {
+            7
+        } else {
+            2
+        }
+    } else if pri == 0x07 {
+        3
+    } else if pri == 0x0C {
+        4
+    } else if pri == 0x15 {
+        5
+    } else if pri == 0x16 {
+        6
+    } else if pri == 0x11 {
+        8
+    } else if pri == 0x12 {
+        9
+    } else if pri == 0x18 {
+        if sub == 0x02 {
+            10
+        } else {
+            11
+        }
+    } else if pri == 0x0A {
+        12
+    } else if pri == 0x14 {
+        13
+    } else if pri == 0x09 {
+        if sub == 0x02 {
+            14
+        } else {
+            0
+        }
+    } else if pri == 0x39 {
+        15
+    } else if pri == 0x01 {
+        16
+    } else if pri == 0x0D {
+        17
+    } else {
+        0
+    }
+}
+
+pub fn lang_index_to_code(idx: i32) -> str {
+    match idx {
+        1 => "uk",
+        2 => "zh",
+        3 => "de",
+        4 => "fr",
+        5 => "pl",
+        6 => "pt-BR",
+        7 => "zh-TW",
+        8 => "ja",
+        9 => "ko",
+        10 => "ro-MD",
+        11 => "ro",
+        12 => "es",
+        13 => "nb",
+        14 => "en-GB",
+        15 => "hi",
+        16 => "ar",
+        17 => "he",
+        _ => "en",
+    }
+}
+
+pub fn tray_close_label(idx: i32) -> str {
+    match idx {
+        1 => "Ховати в трей при закритті програми",
+        2 => "关闭窗口时最小化到系统托盘",
+        3 => "Beim Schließen in den Infobereich minimieren",
+        4 => "Réduire dans la zone de notification à la fermeture",
+        5 => "Minimalizuj do zasobnika przy zamykaniu okna",
+        6 => "Minimizar para a bandeja ao fechar",
+        7 => "關閉視窗時最小化到系統匣",
+        8 => "ウィンドウを閉じる時にトレイへ格納",
+        9 => "창을 닫을 때 시스템 트레이로 최소화",
+        10 => "Ascunde în tray la închidere",
+        11 => "Ascunde în bară la închidere",
+        12 => "Minimizar a la bandeja al cerrar",
+        13 => "Minimer til systemstatusfeltet ved lukking",
+        14 => "Minimise to system tray when closing window",
+        15 => "बंद करने पर सिस्टम ट्रे में छिपाएं",
+        16 => "تصغير إلى شريط النظام عند الإغلاق",
+        17 => "מזער למגש המערכת בעת סגירה",
+        _ => "Minimize to system tray when closing window",
+    }
+}
+
+pub fn tray_exit_label(idx: i32) -> str {
+    match idx {
+        1 => "Вихід",
+        2 => "退出",
+        3 => "Beenden",
+        4 => "Quitter",
+        5 => "Wyjdź",
+        6 => "Sair",
+        7 => "結束",
+        8 => "終了",
+        9 => "종료",
+        10 => "Ieșire",
+        11 => "Ieșire",
+        12 => "Salir",
+        13 => "Avslutt",
+        14 => "Exit",
+        15 => "बाहर निकलें",
+        16 => "خروج",
+        17 => "יציאה",
+        _ => "Exit",
+    }
+}
+
+pub fn tray_open_label(idx: i32) -> str {
+    match idx {
+        1 => "Відкрити LifeScreen",
+        2 => "打开 LifeScreen",
+        3 => "LifeScreen öffnen",
+        4 => "Ouvrir LifeScreen",
+        5 => "Otwórz LifeScreen",
+        6 => "Abrir LifeScreen",
+        7 => "開啟 LifeScreen",
+        8 => "LifeScreen を開く",
+        9 => "LifeScreen 열기",
+        10 => "Deschide LifeScreen",
+        11 => "Deschide LifeScreen",
+        12 => "Abrir LifeScreen",
+        13 => "Åpne LifeScreen",
+        14 => "Open LifeScreen",
+        15 => "LifeScreen खोलें",
+        16 => "فتح LifeScreen",
+        17 => "פתח את LifeScreen",
+        _ => "Open LifeScreen",
+    }
+}
+
+@export("blood_lang_win32_to_index")
+pub fn blood_lang_win32_to_index(pri: u32, sub: u32) -> i32 {
+    lang_win32_to_index_core(pri, sub)
+}
+
+@export("blood_is_low_end_hw")
+pub fn blood_is_low_end_hw(ram_gb: u64, cpu_cores: u32) -> i32 {
+    if ram_gb <= 6 || cpu_cores <= 4 {
+        1
+    } else {
+        0
+    }
+}
+
+test "win32 locale index and tray labels" {
+    assert lang_win32_to_index_core(0x22, 0x01) == 1
+    assert lang_win32_to_index_core(0x04, 0x02) == 2
+    assert lang_win32_to_index_core(0x04, 0x01) == 7
+    assert lang_win32_to_index_core(0x04, 0x03) == 7
+    assert lang_win32_to_index_core(0x11, 0x01) == 8
+    assert lang_win32_to_index_core(0x12, 0x01) == 9
+    assert lang_win32_to_index_core(0x09, 0x02) == 14
+    assert lang_win32_to_index_core(0x09, 0x01) == 0
+    assert lang_win32_to_index_core(0x01, 0x01) == 16
+    assert lang_win32_to_index_core(0x0D, 0x01) == 17
+    assert lang_index_to_code(6) == "pt-BR"
+    assert lang_index_to_code(7) == "zh-TW"
+    assert tray_exit_label(1) == "Вихід"
+    assert tray_exit_label(2) == "退出"
+    assert tray_open_label(8) == "LifeScreen を開く"
+    assert blood_is_low_end_hw(4, 8) == 1
+    assert blood_is_low_end_hw(16, 4) == 1
+    assert blood_is_low_end_hw(16, 8) == 0
+}

@@ -1,0 +1,171 @@
+namespace lifescreen_blood
+
+pub struct BiquadState {
+    b0: f64,
+    b1: f64,
+    b2: f64,
+    a1: f64,
+    a2: f64,
+    z1_l: f64,
+    z2_l: f64,
+    z1_r: f64,
+    z2_r: f64,
+}
+
+pub fn biquad_high_pass(cutoff_hz: f64, q: f64, sample_rate: f64) -> BiquadState {
+    let sr = if sample_rate > 1000.0 { sample_rate } else { 48000.0 }
+    let fc = clamp_f64(cutoff_hz, 20.0, sr * 0.45)
+    let w0 = TWO_PI * fc / sr
+    let cos_w0 = cos_f64(w0)
+    let sin_w0 = sin_f64(w0)
+    let q_safe = if q > 0.1 { q } else { 0.1 }
+    let alpha = sin_w0 / (2.0 * q_safe)
+    let inv_a0 = 1.0 / (1.0 + alpha)
+    let half = (1.0 + cos_w0) * 0.5
+    BiquadState {
+        b0: half * inv_a0,
+        b1: -(1.0 + cos_w0) * inv_a0,
+        b2: half * inv_a0,
+        a1: (-2.0 * cos_w0) * inv_a0,
+        a2: (1.0 - alpha) * inv_a0,
+        z1_l: 0.0,
+        z2_l: 0.0,
+        z1_r: 0.0,
+        z2_r: 0.0,
+    }
+}
+
+pub fn biquad_process_l(mut s: BiquadState, x: f64) -> f64 {
+    let y = s.b0 * x + s.z1_l
+    s.z1_l = s.b1 * x - s.a1 * y + s.z2_l
+    s.z2_l = s.b2 * x - s.a2 * y
+    y
+}
+
+pub fn biquad_process_r(mut s: BiquadState, x: f64) -> f64 {
+    let y = s.b0 * x + s.z1_r
+    s.z1_r = s.b1 * x - s.a1 * y + s.z2_r
+    s.z2_r = s.b2 * x - s.a2 * y
+    y
+}
+
+pub struct CompressorState {
+    threshold_db: f64,
+    ratio: f64,
+    knee_width_db: f64,
+    makeup_lin: f64,
+    attack_coeff: f64,
+    release_coeff: f64,
+    env_db: f64,
+    enabled: bool,
+}
+
+pub fn compressor_new(sample_rate: f64, amount: f64, en: bool) -> CompressorState {
+    let sr = if sample_rate > 1000.0 { sample_rate } else { 48000.0 }
+    let a = clamp_f64(amount, 0.0, 1.0)
+    let thr = -14.0 - a * 18.0
+    let rat = 2.0 + a * 6.0
+    let makeup_db = (-thr) * (1.0 - 1.0 / rat) * 0.45
+    CompressorState {
+        threshold_db: thr,
+        ratio: rat,
+        knee_width_db: 6.0,
+        makeup_lin: db_to_linear_f64(makeup_db),
+        attack_coeff: time_to_coeff_f64(6.0, sr),
+        release_coeff: time_to_coeff_f64(140.0, sr),
+        env_db: 0.0,
+        enabled: en,
+    }
+}
+
+pub fn compressor_gain_reduction_db(st: CompressorState, input_db: f64) -> f64 {
+    let half_knee = st.knee_width_db * 0.5
+    let over = input_db - st.threshold_db
+    if over <= -half_knee {
+        0.0
+    } else if over >= half_knee {
+        over * (1.0 / st.ratio - 1.0)
+    } else {
+        let t = over + half_knee
+        (1.0 / st.ratio - 1.0) * (t * t) / (2.0 * st.knee_width_db)
+    }
+}
+
+pub fn compressor_process_stereo(mut st: CompressorState, mut samples: Vec<f64>) {
+    if !st.enabled {
+        return
+    }
+    let i: u64 = 0
+    while i + 1 < samples.len() {
+        let l = samples[i]
+        let r = samples[i + 1]
+        let pk = if abs_f64(l) > abs_f64(r) { abs_f64(l) } else { abs_f64(r) }
+        let in_db = linear_to_db_f64(pk)
+        let target_gr = compressor_gain_reduction_db(st, in_db)
+        let coeff = if target_gr < st.env_db { st.attack_coeff } else { st.release_coeff }
+        st.env_db = coeff * st.env_db + (1.0 - coeff) * target_gr
+        let g = db_to_linear_f64(st.env_db) * st.makeup_lin
+        samples[i] = soft_limit_85(l * g)
+        samples[i + 1] = soft_limit_85(r * g)
+        i = i + 2
+    }
+}
+
+pub fn high_pass_process_stereo(mut s1: BiquadState, mut s2: BiquadState, mut samples: Vec<f64>) {
+    let i: u64 = 0
+    while i + 1 < samples.len() {
+        let l1 = biquad_process_l(mut s1, samples[i])
+        samples[i] = biquad_process_l(mut s2, l1)
+        let r1 = biquad_process_r(mut s1, samples[i + 1])
+        samples[i + 1] = biquad_process_r(mut s2, r1)
+        i = i + 2
+    }
+}
+
+pub fn bark_band_gain_wiener(post_snr: f64, prior_snr: f64, floor_gain: f64) -> f64 {
+    let p = if prior_snr > 0.0 { prior_snr } else { 0.0 }
+    let g = p / (1.0 + p)
+    let boosted = if post_snr > 3.0 {
+        clamp_f64(g * 1.05, floor_gain, 1.0)
+    } else {
+        clamp_f64(g, floor_gain, 1.0)
+    }
+    boosted
+}
+
+pub fn voice_vad_probability(energy_ratio: f64, prev_prob: f64) -> f64 {
+    let inst = clamp_f64((energy_ratio - 1.2) / 4.0, 0.0, 1.0)
+    let alpha = if inst > prev_prob { 0.35 } else { 0.08 }
+    prev_prob * (1.0 - alpha) + inst * alpha
+}
+
+test "biquad high pass attenuates dc and passes signal" {
+    let s1 = biquad_high_pass(80.0, 0.54119610, 48000.0)
+    let s2 = biquad_high_pass(80.0, 1.3065630, 48000.0)
+    let buf = Vec.new()
+    let i: u64 = 0
+    while i < 1200 {
+        buf.push(0.5)
+        buf.push(0.5)
+        i = i + 1
+    }
+    high_pass_process_stereo(mut s1, mut s2, mut buf)
+    assert abs_f64(buf[buf.len() - 1]) < 0.08
+}
+
+test "compressor and bark wiener gain" {
+    let comp = compressor_new(48000.0, 0.8, true)
+    assert compressor_gain_reduction_db(comp, -40.0) == 0.0
+    assert compressor_gain_reduction_db(comp, -2.0) < -5.0
+    let buf = Vec.new()
+    buf.push(0.9)
+    buf.push(-0.9)
+    compressor_process_stereo(mut comp, mut buf)
+    assert abs_f64(buf[0]) <= 1.0
+
+    let g_noise = bark_band_gain_wiener(0.2, 0.1, 0.05)
+    let g_speech = bark_band_gain_wiener(8.0, 6.0, 0.05)
+    assert g_speech > g_noise
+    let vad = voice_vad_probability(5.0, 0.0)
+    assert vad > 0.2
+}

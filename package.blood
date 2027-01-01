@@ -9,6 +9,14 @@ Package {
             "ls_host_run_headless",
             "ls_host_monitor_count",
             "ls_host_window_count",
+            "blood_dsp_db_to_linear",
+            "blood_dsp_linear_to_db",
+            "blood_dsp_time_to_coeff",
+            "blood_dsp_soft_limit",
+            "blood_lang_win32_to_index",
+            "blood_is_low_end_hw",
+            "blood_calc_frame_slot",
+            "blood_calc_expected_frames",
         ]
         windows: Link {
             c_sources: [

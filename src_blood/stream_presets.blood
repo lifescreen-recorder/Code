@@ -1,0 +1,124 @@
+namespace lifescreen_blood
+
+@derive(Copy, Eq)
+pub enum StreamPlatform {
+    YouTube,
+    Twitch,
+    Kick,
+    Facebook,
+    CustomRtmp,
+    CustomSrt,
+}
+
+@derive(Copy, Eq)
+pub enum TransitionKind {
+    Cut,
+    Fade,
+    Slide,
+    Zoom,
+}
+
+pub struct StreamProfile {
+    platform: StreamPlatform,
+    ingest_url: str,
+    recommended_kbps: u32,
+    keyframe_secs: u32,
+    audio_kbps: u32,
+}
+
+pub fn stream_profile_for(p: StreamPlatform) -> StreamProfile {
+    match p {
+        StreamPlatform.YouTube => StreamProfile {
+            platform: p,
+            ingest_url: "rtmp://a.rtmp.youtube.com/live2",
+            recommended_kbps: 6000,
+            keyframe_secs: 2,
+            audio_kbps: 160,
+        },
+        StreamPlatform.Twitch => StreamProfile {
+            platform: p,
+            ingest_url: "rtmp://live.twitch.tv/app",
+            recommended_kbps: 6000,
+            keyframe_secs: 2,
+            audio_kbps: 160,
+        },
+        StreamPlatform.Kick => StreamProfile {
+            platform: p,
+            ingest_url: "rtmps://fa723fc1b171.global-contribute.live-video.net/app",
+            recommended_kbps: 6000,
+            keyframe_secs: 2,
+            audio_kbps: 160,
+        },
+        StreamPlatform.Facebook => StreamProfile {
+            platform: p,
+            ingest_url: "rtmps://live-api-s.facebook.com:443/rtmp",
+            recommended_kbps: 4500,
+            keyframe_secs: 2,
+            audio_kbps: 128,
+        },
+        StreamPlatform.CustomRtmp => StreamProfile {
+            platform: p,
+            ingest_url: "rtmp://",
+            recommended_kbps: 4500,
+            keyframe_secs: 2,
+            audio_kbps: 160,
+        },
+        StreamPlatform.CustomSrt => StreamProfile {
+            platform: p,
+            ingest_url: "srt://",
+            recommended_kbps: 6000,
+            keyframe_secs: 2,
+            audio_kbps: 160,
+        },
+    }
+}
+
+pub fn transition_alpha(kind: TransitionKind, progress: f64) -> f64 {
+    let t = clamp_f64(progress, 0.0, 1.0)
+    match kind {
+        TransitionKind.Cut => if t >= 0.5 { 1.0 } else { 0.0 },
+        TransitionKind.Fade => t * t * (3.0 - 2.0 * t),
+        TransitionKind.Slide => 1.0 - (1.0 - t) * (1.0 - t),
+        TransitionKind.Zoom => t * t,
+    }
+}
+
+pub fn format_stream_endpoint(url: str, key: str) -> str {
+    if key.is_empty() {
+        return url.clone()
+    }
+    if url.ends_with("/") {
+        "${url}${key}"
+    } else {
+        "${url}/${key}"
+    }
+}
+
+pub fn container_ext_for_index(idx: i32) -> str {
+    match idx {
+        1 => "mp4",
+        2 => "mov",
+        3 => "webm",
+        4 => "wmv",
+        5 => "flv",
+        6 => "f4v",
+        7 => "m2ts",
+        _ => "mkv",
+    }
+}
+
+test "stream presets and transitions" {
+    let yt = stream_profile_for(StreamPlatform.YouTube)
+    assert yt.recommended_kbps == 6000
+    assert yt.ingest_url.starts_with("rtmp://")
+    let tw = stream_profile_for(StreamPlatform.Twitch)
+    assert tw.keyframe_secs == 2
+    assert format_stream_endpoint("rtmp://live.twitch.tv/app", "abc") == "rtmp://live.twitch.tv/app/abc"
+    assert format_stream_endpoint("rtmp://live.twitch.tv/app/", "abc") == "rtmp://live.twitch.tv/app/abc"
+    assert transition_alpha(TransitionKind.Cut, 0.4) == 0.0
+    assert transition_alpha(TransitionKind.Cut, 0.5) == 1.0
+    assert abs_f64(transition_alpha(TransitionKind.Fade, 0.5) - 0.5) < 0.0001
+    assert container_ext_for_index(0) == "mkv"
+    assert container_ext_for_index(1) == "mp4"
+    assert container_ext_for_index(7) == "m2ts"
+}

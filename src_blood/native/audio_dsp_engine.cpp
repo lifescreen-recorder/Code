@@ -3,6 +3,13 @@
 #include <cstring>
 #include <algorithm>
 
+extern "C" {
+    float blood_dsp_db_to_linear(float db);
+    float blood_dsp_linear_to_db(float lin);
+    float blood_dsp_time_to_coeff(float time_ms, float sample_rate);
+    float blood_dsp_soft_limit(float x);
+}
+
 namespace ls_dsp {
 
 static constexpr float kPi = 3.14159265358979323846f;
@@ -13,27 +20,19 @@ static inline T clamp_val(T v, T lo, T hi) {
 }
 
 float db_to_linear(float db) {
-    if (db <= -96.0f) return 0.0f;
-    return std::pow(10.0f, db / 20.0f);
+    return blood_dsp_db_to_linear(db);
 }
 
 float linear_to_db(float lin) {
-    if (lin <= 1.0e-5f) return -100.0f;
-    return 20.0f * std::log10(lin);
+    return blood_dsp_linear_to_db(lin);
 }
 
 float time_to_coeff(float time_ms, float sample_rate) {
-    if (time_ms <= 0.01f || sample_rate <= 0.0f) return 0.0f;
-    float samples = (time_ms * 0.001f) * sample_rate;
-    return std::exp(-1.0f / samples);
+    return blood_dsp_time_to_coeff(time_ms, sample_rate);
 }
 
 float soft_limit(float x) {
-    float ax = std::fabs(x);
-    if (ax <= 0.85f) return x;
-    float sign = (x >= 0.0f) ? 1.0f : -1.0f;
-    float excess = ax - 0.85f;
-    return sign * (0.85f + 0.15f * (excess / (0.15f + excess)));
+    return blood_dsp_soft_limit(x);
 }
 
 BiquadSection BiquadSection::make_high_pass(float cutoff_hz, float q, float sample_rate) {

@@ -1,0 +1,207 @@
+namespace lifescreen_blood
+
+pub const PI: f64 = 3.14159265358979323846
+pub const TWO_PI: f64 = 6.28318530717958647692
+pub const LN10: f64 = 2.30258509299404568402
+pub const LN2: f64 = 0.69314718055994530942
+
+pub fn sqrt_f64(x: f64) -> f64 {
+    if x <= 0.0 {
+        return 0.0
+    }
+    let g = if x > 1.0 { x * 0.5 } else { 1.0 }
+    let i: u64 = 0
+    while i < 16 {
+        g = 0.5 * (g + x / g)
+        i = i + 1
+    }
+    g
+}
+
+pub fn floor_f64(x: f64) -> f64 {
+    let t = x.to_i64()
+    let f = t.to_f64()
+    if x < f {
+        f - 1.0
+    } else {
+        f
+    }
+}
+
+pub fn wrap_pi(x: f64) -> f64 {
+    let k = floor_f64((x + PI) / TWO_PI)
+    x - k * TWO_PI
+}
+
+pub fn sin_f64(x: f64) -> f64 {
+    let r = wrap_pi(x)
+    let r2 = r * r
+    let term = r
+    let sum = r
+    let i: u64 = 1
+    while i <= 8 {
+        let d1 = (2 * i).to_f64()
+        let d2 = (2 * i + 1).to_f64()
+        term = -term * r2 / (d1 * d2)
+        sum = sum + term
+        i = i + 1
+    }
+    sum
+}
+
+pub fn cos_f64(x: f64) -> f64 {
+    let r = wrap_pi(x)
+    let r2 = r * r
+    let term = 1.0
+    let sum = 1.0
+    let i: u64 = 1
+    while i <= 8 {
+        let d1 = (2 * i - 1).to_f64()
+        let d2 = (2 * i).to_f64()
+        term = -term * r2 / (d1 * d2)
+        sum = sum + term
+        i = i + 1
+    }
+    sum
+}
+
+pub fn exp_f64(x: f64) -> f64 {
+    let xc = clamp_f64(x, -80.0, 80.0)
+    let k = floor_f64(xc / LN2 + 0.5).to_i64()
+    let r = xc - k.to_f64() * LN2
+    let term = 1.0
+    let sum = 1.0
+    let i: u64 = 1
+    while i <= 14 {
+        term = term * r / i.to_f64()
+        sum = sum + term
+        i = i + 1
+    }
+    if k >= 0 {
+        let p: f64 = 1.0
+        let j: i64 = 0
+        while j < k {
+            p = p * 2.0
+            j = j + 1
+        }
+        sum * p
+    } else {
+        let p: f64 = 1.0
+        let j: i64 = 0
+        let n = -k
+        while j < n {
+            p = p * 0.5
+            j = j + 1
+        }
+        sum * p
+    }
+}
+
+pub fn ln_f64(x: f64) -> f64 {
+    if x <= 0.0 {
+        return -100.0
+    }
+    let m = x
+    let e: i64 = 0
+    while m >= 2.0 {
+        m = m * 0.5
+        e = e + 1
+    }
+    while m < 1.0 {
+        m = m * 2.0
+        e = e - 1
+    }
+    let y = (m - 1.0) / (m + 1.0)
+    let y2 = y * y
+    let term = y
+    let sum = 0.0
+    let i: u64 = 0
+    while i < 12 {
+        sum = sum + term / (2 * i + 1).to_f64()
+        term = term * y2
+        i = i + 1
+    }
+    2.0 * sum + e.to_f64() * LN2
+}
+
+pub fn log10_f64(x: f64) -> f64 {
+    if x <= 0.0 {
+        return -100.0
+    }
+    ln_f64(x) / LN10
+}
+
+pub fn pow10_f64(x: f64) -> f64 {
+    exp_f64(x * LN10)
+}
+
+pub fn db_to_linear_f64(db: f64) -> f64 {
+    if db <= -96.0 {
+        0.0
+    } else {
+        pow10_f64(db / 20.0)
+    }
+}
+
+pub fn linear_to_db_f64(lin: f64) -> f64 {
+    if lin <= 0.00001 {
+        -100.0
+    } else {
+        20.0 * log10_f64(lin)
+    }
+}
+
+pub fn time_to_coeff_f64(time_ms: f64, sample_rate: f64) -> f64 {
+    if time_ms <= 0.01 || sample_rate <= 0.0 {
+        0.0
+    } else {
+        let samples = (time_ms * 0.001) * sample_rate
+        exp_f64(-1.0 / samples)
+    }
+}
+
+pub fn soft_limit_85(x: f64) -> f64 {
+    let ax = abs_f64(x)
+    if ax <= 0.85 {
+        return x
+    }
+    let sign = if x >= 0.0 { 1.0 } else { -1.0 }
+    let excess = ax - 0.85
+    sign * (0.85 + 0.15 * (excess / (0.15 + excess)))
+}
+
+@export("blood_dsp_db_to_linear")
+pub fn blood_dsp_db_to_linear(db: f32) -> f32 {
+    db_to_linear_f64(db.to_f64()).to_f32()
+}
+
+@export("blood_dsp_linear_to_db")
+pub fn blood_dsp_linear_to_db(lin: f32) -> f32 {
+    linear_to_db_f64(lin.to_f64()).to_f32()
+}
+
+@export("blood_dsp_time_to_coeff")
+pub fn blood_dsp_time_to_coeff(time_ms: f32, sample_rate: f32) -> f32 {
+    time_to_coeff_f64(time_ms.to_f64(), sample_rate.to_f64()).to_f32()
+}
+
+@export("blood_dsp_soft_limit")
+pub fn blood_dsp_soft_limit(x: f32) -> f32 {
+    soft_limit_85(x.to_f64()).to_f32()
+}
+
+test "math dsp core accuracy" {
+    assert abs_f64(sqrt_f64(9.0) - 3.0) < 0.00001
+    assert abs_f64(sin_f64(0.0)) < 0.00001
+    assert abs_f64(cos_f64(0.0) - 1.0) < 0.00001
+    assert abs_f64(sin_f64(PI * 0.5) - 1.0) < 0.0001
+    assert abs_f64(db_to_linear_f64(0.0) - 1.0) < 0.0001
+    assert abs_f64(db_to_linear_f64(-20.0) - 0.1) < 0.0005
+    assert abs_f64(linear_to_db_f64(0.1) - (-20.0)) < 0.01
+    assert db_to_linear_f64(-100.0) == 0.0
+    assert soft_limit_85(0.5) == 0.5
+    let lim = soft_limit_85(2.0)
+    assert lim > 0.85 && lim < 1.0
+    let c = time_to_coeff_f64(10.0, 48000.0)
+    assert c > 0.99 && c < 1.0
+}

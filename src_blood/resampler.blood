@@ -1,0 +1,150 @@
+namespace lifescreen_blood
+
+pub struct LinearResamplerState {
+    pos: f64,
+    last_l: f64,
+    last_r: f64,
+    initialized: bool,
+}
+
+pub fn resampler_new() -> LinearResamplerState {
+    LinearResamplerState {
+        pos: 0.0,
+        last_l: 0.0,
+        last_r: 0.0,
+        initialized: false,
+    }
+}
+
+pub fn resampler_reset(mut st: LinearResamplerState) {
+    st.pos = 0.0
+    st.last_l = 0.0
+    st.last_r = 0.0
+    st.initialized = false
+}
+
+pub fn resampler_process_stereo(
+    mut st: LinearResamplerState,
+    inp: Vec<f64>,
+    in_sr: u32,
+    out_sr: u32,
+    mut out: Vec<f64>,
+    max_out: u64
+) -> u64 {
+    let in_frames = inp.len() / 2
+    if in_frames == 0 || in_sr == 0 || out_sr == 0 {
+        return 0
+    }
+    if in_sr == out_sr {
+        let take = if inp.len() < max_out { inp.len() } else { max_out }
+        let aligned = take - (take % 2)
+        let i: u64 = 0
+        while i < aligned {
+            out.push(inp[i])
+            i = i + 1
+        }
+        return aligned
+    }
+    if !st.initialized {
+        st.last_l = inp[0]
+        st.last_r = inp[1]
+        st.initialized = true
+    }
+    let step = in_sr.to_f64() / out_sr.to_f64()
+    let written: u64 = 0
+    let done = false
+    while !done && written + 1 < max_out {
+        let idx = floor_f64(st.pos).to_i64()
+        if idx >= in_frames.to_i64() {
+            done = true
+        } else {
+            let frac = st.pos - idx.to_f64()
+            if idx < 0 {
+                let l = st.last_l + (inp[0] - st.last_l) * frac
+                let r = st.last_r + (inp[1] - st.last_r) * frac
+                out.push(l)
+                out.push(r)
+                written = written + 2
+                st.pos = st.pos + step
+            } else {
+                let ui = idx.to_u64()
+                if ui + 1 >= in_frames {
+                    done = true
+                } else {
+                    let l0 = inp[ui * 2]
+                    let r0 = inp[ui * 2 + 1]
+                    let l1 = inp[(ui + 1) * 2]
+                    let r1 = inp[(ui + 1) * 2 + 1]
+                    out.push(l0 + (l1 - l0) * frac)
+                    out.push(r0 + (r1 - r0) * frac)
+                    written = written + 2
+                    st.pos = st.pos + step
+                }
+            }
+        }
+    }
+    st.pos = st.pos - in_frames.to_f64()
+    if st.pos < -1.0 {
+        st.pos = -1.0
+    }
+    st.last_l = inp[(in_frames - 1) * 2]
+    st.last_r = inp[(in_frames - 1) * 2 + 1]
+    written
+}
+
+pub fn calc_frame_slot(media_ns: u64, interval_ns: u64, min_slot: u64) -> u64 {
+    if interval_ns == 0 {
+        return min_slot
+    }
+    let slot = (media_ns + interval_ns / 2) / interval_ns
+    if slot < min_slot {
+        min_slot
+    } else {
+        slot
+    }
+}
+
+pub fn calc_expected_frames(elapsed_ns: u64, sample_rate: u32) -> u64 {
+    (elapsed_ns * sample_rate.to_u64()) / 1000000000
+}
+
+@export("blood_calc_frame_slot")
+pub fn blood_calc_frame_slot(media_ns: u64, interval_ns: u64, min_slot: u64) -> u64 {
+    calc_frame_slot(media_ns, interval_ns, min_slot)
+}
+
+@export("blood_calc_expected_frames")
+pub fn blood_calc_expected_frames(elapsed_ns: u64, sample_rate: u32) -> u64 {
+    calc_expected_frames(elapsed_ns, sample_rate)
+}
+
+test "resampler passthrough and upsample" {
+    let st = resampler_new()
+    let inp = Vec.new()
+    inp.push(0.0)
+    inp.push(0.0)
+    inp.push(1.0)
+    inp.push(-1.0)
+    inp.push(0.0)
+    inp.push(0.5)
+
+    let out_same = Vec.new()
+    let n1 = resampler_process_stereo(mut st, inp, 48000, 48000, mut out_same, 64)
+    assert n1 == 6
+    assert out_same[2] == 1.0
+
+    resampler_reset(mut st)
+    let out_up = Vec.new()
+    let n2 = resampler_process_stereo(mut st, inp, 24000, 48000, mut out_up, 64)
+    assert n2 >= 6
+    assert out_up[0] == 0.0
+    assert abs_f64(out_up[2] - 0.5) < 0.001
+}
+
+test "frame slot and expected audio frames" {
+    assert calc_frame_slot(0, 16666666, 0) == 0
+    assert calc_frame_slot(17000000, 16666666, 0) == 1
+    assert calc_frame_slot(10000000, 16666666, 5) == 5
+    assert calc_expected_frames(1000000000, 48000) == 48000
+    assert calc_expected_frames(500000000, 48000) == 24000
+}
