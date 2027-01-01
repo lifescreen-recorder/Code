@@ -37,7 +37,7 @@ extern "C" void lifescreen_dsp_test_mic_process_ex(
 );
 
 #ifndef LIFESCREEN_VERSION
-#define LIFESCREEN_VERSION "0.1.5"
+#define LIFESCREEN_VERSION "0.1.6"
 #endif
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);

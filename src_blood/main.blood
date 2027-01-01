@@ -29,7 +29,7 @@ pub fn main() needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
             let x264 = has_cap(caps, 9)
             let hdr = build_wav_header(48000, 2, 0)
             let lang = lang_from_code(cfg.language)
-            std.sys.Stdio.write_out("LifeScreen v0.1.5 (Blood) OK: monitors=${mons}, windows=${wins}, nvenc=${nv}, qsv=${qsv}, amf=${amf}, x264=${x264}, caps=${caps}, wav_hdr=${hdr.len()}B, lang=${lang_code(lang)}\n")?
+            std.sys.Stdio.write_out("LifeScreen v0.1.6 (Blood) OK: monitors=${mons}, windows=${wins}, nvenc=${nv}, qsv=${qsv}, amf=${amf}, x264=${x264}, caps=${caps}, wav_hdr=${hdr.len()}B, lang=${lang_code(lang)}\n")?
         } else if headless {
             let _ = LifeScreenHost.run_headless(3)
         } else if ui_test {

@@ -1,5 +1,5 @@
 #define MyAppName "LifeScreen Recorder"
-#define MyAppVersion "0.1.5"
+#define MyAppVersion "0.1.6"
 #define MyAppPublisher "Baneronetwo (BANSAFAn)"
 #define MyAppURL "https://github.com/lifescreen-recorder/Code"
 #define MyAppExeName "lifescreen.exe"
