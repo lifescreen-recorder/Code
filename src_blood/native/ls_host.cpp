@@ -35,6 +35,8 @@ extern "C" {
     int32_t blood_is_low_end_hw(uint64_t ram_gb, uint32_t cpu_cores);
     uint64_t blood_calc_frame_slot(uint64_t media_ns, uint64_t interval_ns, uint64_t min_slot);
     uint64_t blood_calc_expected_frames(uint64_t elapsed_ns, uint32_t sample_rate);
+    float blood_ui_calc_fps(uint64_t encoded_frames, double duration_sec);
+    uint32_t blood_ui_bitrate_kbps(uint64_t file_bytes, double duration_sec);
 }
 
 static constexpr uint32_t MIX_SAMPLE_RATE = 48000;
@@ -1585,8 +1587,8 @@ struct BloodPipeline {
                 bool proc_exclude = false;
                 void* proc_cap = nullptr;
                 WasapiCap cap;
-                ls_dsp::VoiceChain mic_dsp{48000.0f};
-                ls_dsp::SystemChain sys_dsp{48000.0f};
+                BloodVoiceState mic_dsp;
+                BloodSystemState sys_dsp;
                 LinearResampler resampler;
                 StereoFifo fifo{65536};
                 std::vector<float> buf{std::vector<float>(4096, 0.0f)};
@@ -1596,6 +1598,10 @@ struct BloodPipeline {
             };
 
             AudioSource sources[MAX_AUDIO_SOURCES];
+            for (size_t i = 0; i < MAX_AUDIO_SOURCES; i++) {
+                blood_dsp_voice_init(&sources[i].mic_dsp, 48000.0f);
+                blood_dsp_sys_init(&sources[i].sys_dsp, 48000.0f);
+            }
             sources[0].enabled = cfg.sys1_en; sources[0].is_mic = false; sources[0].dev_id = cfg.sys1_id; sources[0].volume = cfg.sys1_vol;
             sources[1].enabled = cfg.sys2_en; sources[1].is_mic = false; sources[1].dev_id = cfg.sys2_id; sources[1].volume = cfg.sys2_vol;
             sources[2].enabled = cfg.mic1_en; sources[2].is_mic = true;  sources[2].dev_id = cfg.mic1_id; sources[2].volume = cfg.mic1_vol;
@@ -1621,7 +1627,7 @@ struct BloodPipeline {
                             s.use_proc = true;
                             s.proc_pid = chosen_pid;
                             s.proc_exclude = excl;
-                            s.sys_dsp.configure_system_chain((float)MIX_SAMPLE_RATE, cfg.sys_clarity, cfg.sys_comp, cfg.sys_comp_amt, cfg.sys_gain_db, s.volume);
+                            blood_dsp_sys_configure(&s.sys_dsp, (float)MIX_SAMPLE_RATE, cfg.sys_clarity, cfg.sys_comp, cfg.sys_comp_amt, cfg.sys_gain_db, s.volume);
                             continue;
                         }
                     }
@@ -1631,9 +1637,9 @@ struct BloodPipeline {
                     : s.cap.init(eRender, true, s.dev_id);
                 if (ok) {
                     if (s.is_mic) {
-                        s.mic_dsp.configure_mic_chain_ex((float)s.cap.sample_rate, cfg.mic_ns, cfg.mic_ns_mode, cfg.mic_ns_strength, cfg.mic_comp, cfg.mic_comp_amt, cfg.mic_gain_db, s.volume);
+                        blood_dsp_voice_configure(&s.mic_dsp, (float)s.cap.sample_rate, cfg.mic_ns, cfg.mic_ns_mode, cfg.mic_ns_strength, cfg.mic_comp, cfg.mic_comp_amt, cfg.mic_gain_db, s.volume);
                     } else {
-                        s.sys_dsp.configure_system_chain((float)s.cap.sample_rate, cfg.sys_clarity, cfg.sys_comp, cfg.sys_comp_amt, cfg.sys_gain_db, s.volume);
+                        blood_dsp_sys_configure(&s.sys_dsp, (float)s.cap.sample_rate, cfg.sys_clarity, cfg.sys_comp, cfg.sys_comp_amt, cfg.sys_gain_db, s.volume);
                     }
                 } else {
                     s.enabled = false;
@@ -1747,9 +1753,9 @@ struct BloodPipeline {
                             if (ok) {
                                 s.resampler.reset();
                                 if (s.is_mic) {
-                                    s.mic_dsp.configure_mic_chain_ex((float)s.cap.sample_rate, cur.mic_ns, cur.mic_ns_mode, cur.mic_ns_strength, cur.mic_comp, cur.mic_comp_amt, cur.mic_gain_db, s.volume);
+                                    blood_dsp_voice_configure(&s.mic_dsp, (float)s.cap.sample_rate, cur.mic_ns, cur.mic_ns_mode, cur.mic_ns_strength, cur.mic_comp, cur.mic_comp_amt, cur.mic_gain_db, s.volume);
                                 } else {
-                                    s.sys_dsp.configure_system_chain((float)s.cap.sample_rate, cur.sys_clarity, cur.sys_comp, cur.sys_comp_amt, cur.sys_gain_db, s.volume);
+                                    blood_dsp_sys_configure(&s.sys_dsp, (float)s.cap.sample_rate, cur.sys_clarity, cur.sys_comp, cur.sys_comp_amt, cur.sys_gain_db, s.volume);
                                 }
                             }
                         }
@@ -1763,14 +1769,14 @@ struct BloodPipeline {
 
                     if (s.is_mic) {
                         if (dsp_changed) {
-                            s.mic_dsp.configure_mic_chain_ex((float)src_sr, cur.mic_ns, cur.mic_ns_mode, cur.mic_ns_strength, cur.mic_comp, cur.mic_comp_amt, cur.mic_gain_db, s.volume);
+                            blood_dsp_voice_configure(&s.mic_dsp, (float)src_sr, cur.mic_ns, cur.mic_ns_mode, cur.mic_ns_strength, cur.mic_comp, cur.mic_comp_amt, cur.mic_gain_db, s.volume);
                         }
-                        s.mic_dsp.process_buffer(s.buf.data(), raw_n, 2);
+                        blood_dsp_voice_process(&s.mic_dsp, s.buf.data(), (size_t)raw_n, 2);
                     } else {
                         if (dsp_changed) {
-                            s.sys_dsp.configure_system_chain((float)src_sr, cur.sys_clarity, cur.sys_comp, cur.sys_comp_amt, cur.sys_gain_db, s.volume);
+                            blood_dsp_sys_configure(&s.sys_dsp, (float)src_sr, cur.sys_clarity, cur.sys_comp, cur.sys_comp_amt, cur.sys_gain_db, s.volume);
                         }
-                        s.sys_dsp.process_buffer(s.buf.data(), raw_n, 2);
+                        blood_dsp_sys_process(&s.sys_dsp, s.buf.data(), (size_t)raw_n, 2);
                     }
 
                     if (src_sr != MIX_SAMPLE_RATE) {
@@ -1940,6 +1946,47 @@ struct BloodPipeline {
         dxgi.destroy();
     }
 };
+
+static BloodVoiceState g_test_voice_state;
+static bool g_test_voice_init = false;
+
+extern "C" void lifescreen_dsp_test_mic_process_ex(
+    float* samples,
+    uint32_t frame_count,
+    uint32_t channels,
+    float sample_rate,
+    bool noise_suppression,
+    uint32_t ns_mode,
+    float ns_strength,
+    bool compressor,
+    float comp_amount,
+    float gain_db,
+    float volume
+) {
+    size_t total = (size_t)frame_count * (size_t)channels;
+    if (!samples || total == 0) return;
+    if (!g_test_voice_init) {
+        blood_dsp_voice_init(&g_test_voice_state, 48000.0f);
+        g_test_voice_init = true;
+    }
+    blood_dsp_voice_configure(&g_test_voice_state, sample_rate, noise_suppression, ns_mode, ns_strength, compressor, comp_amount, gain_db, volume);
+    blood_dsp_voice_process(&g_test_voice_state, samples, total, channels);
+}
+
+extern "C" void lifescreen_dsp_test_mic_process(
+    float* samples,
+    uint32_t frame_count,
+    uint32_t channels,
+    float sample_rate,
+    bool noise_suppression,
+    float ns_strength,
+    bool compressor,
+    float comp_amount,
+    float gain_db,
+    float volume
+) {
+    lifescreen_dsp_test_mic_process_ex(samples, frame_count, channels, sample_rate, noise_suppression, 0, ns_strength, compressor, comp_amount, gain_db, volume);
+}
 
 extern "C" uint32_t ls_host_probe_encoders(void) {
     return ffmpeg_bridge_probe_encoders();
@@ -2217,8 +2264,8 @@ extern "C" int32_t ls_host_run_app(uint32_t headless_ms) {
         st.captured_frames = pipe.captured_frames.load();
         st.encoded_frames = pipe.encoded_frames.load();
         st.dropped_frames = pipe.dropped_frames.load();
-        st.current_fps = (st.duration_sec > 0.1) ? (float)(st.encoded_frames / st.duration_sec) : 0.0f;
-        st.bitrate_kbps = (st.duration_sec > 0.5) ? (uint32_t)((st.file_bytes * 8.0) / (st.duration_sec * 1000.0)) : 0u;
+        st.current_fps = blood_ui_calc_fps(st.encoded_frames, st.duration_sec);
+        st.bitrate_kbps = blood_ui_bitrate_kbps(st.file_bytes, st.duration_sec);
         st.sys_audio_level = is_rec ? pipe.sys_peak.load() : idle_sys1;
         st.sys_audio_level2 = is_rec ? pipe.sys_peak2.load() : idle_sys2;
         st.mic_audio_level = is_rec ? pipe.mic_peak.load() : idle_mic1;

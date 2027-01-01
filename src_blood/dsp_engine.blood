@@ -1,0 +1,762 @@
+namespace lifescreen_blood
+
+pub const FFT_N: u64 = 512
+pub const FFT_HOP: u64 = 256
+pub const BARK_BANDS: u64 = 16
+
+@repr(C)
+@derive(Copy)
+pub struct BloodBiquad {
+    b0: f32,
+    b1: f32,
+    b2: f32,
+    a1: f32,
+    a2: f32,
+    z1_0: f32,
+    z1_1: f32,
+    z2_0: f32,
+    z2_1: f32,
+}
+
+@repr(C)
+@derive(Copy)
+pub struct BloodHighPass {
+    s1: BloodBiquad,
+    s2: BloodBiquad,
+    enabled: u32,
+}
+
+@repr(C)
+@derive(Copy)
+pub struct BloodNoiseGate {
+    threshold_lin: f32,
+    close_threshold_lin: f32,
+    floor_gain: f32,
+    attack_coeff: f32,
+    release_coeff: f32,
+    hold_samples: u32,
+    hold_counter: u32,
+    envelope: f32,
+    gain_smooth: f32,
+    noise_floor_est: f32,
+    sub_strength: f32,
+    enabled: u32,
+}
+
+@repr(C)
+@derive(Copy)
+pub struct BloodCompressor {
+    threshold_db: f32,
+    ratio: f32,
+    knee_width_db: f32,
+    makeup_gain_lin: f32,
+    attack_coeff: f32,
+    release_coeff: f32,
+    env_db: f32,
+    enabled: u32,
+}
+
+@repr(C)
+@derive(Copy)
+pub struct BloodAiBark {
+    window: [f32; 512],
+    in_ring_l: [f32; 512],
+    in_ring_r: [f32; 512],
+    out_accum_l: [f32; 512],
+    out_accum_r: [f32; 512],
+    out_ready_l: [f32; 256],
+    out_ready_r: [f32; 256],
+    noise_psd: [f32; 16],
+    prev_post_psd: [f32; 16],
+    smooth_gain: [f32; 16],
+    hop_pos: u32,
+    primed: u32,
+    speech_prob_smooth: f32,
+    warmup_frames: u32,
+    strength: f32,
+    enabled: u32,
+}
+
+@repr(C)
+@derive(Copy)
+pub struct BloodVoiceState {
+    sample_rate: f32,
+    ns_mode: u32,
+    gain_linear: f32,
+    volume_multiplier: f32,
+    high_pass: BloodHighPass,
+    noise_gate: BloodNoiseGate,
+    compressor: BloodCompressor,
+    ai_denoiser: BloodAiBark,
+}
+
+@repr(C)
+@derive(Copy)
+pub struct BloodSystemState {
+    sample_rate: f32,
+    gain_linear: f32,
+    volume_multiplier: f32,
+    high_pass: BloodHighPass,
+    compressor: BloodCompressor,
+}
+
+fn clamp_f32(x: f32, lo: f32, hi: f32) -> f32 {
+    if x < lo {
+        lo
+    } else if x > hi {
+        hi
+    } else {
+        x
+    }
+}
+
+fn abs_f32(x: f32) -> f32 {
+    if x < 0.0 {
+        -x
+    } else {
+        x
+    }
+}
+
+fn max_f32(a: f32, b: f32) -> f32 {
+    if a > b { a } else { b }
+}
+
+fn min_f32(a: f32, b: f32) -> f32 {
+    if a < b { a } else { b }
+}
+
+fn bark_edge(b: u64) -> u64 {
+    match b {
+        0 => 1,
+        1 => 2,
+        2 => 4,
+        3 => 6,
+        4 => 8,
+        5 => 10,
+        6 => 13,
+        7 => 16,
+        8 => 20,
+        9 => 25,
+        10 => 31,
+        11 => 39,
+        12 => 50,
+        13 => 70,
+        14 => 105,
+        15 => 165,
+        _ => 256,
+    }
+}
+
+fn biquad_set_hp(mut sec: BloodBiquad, cutoff_hz: f32, q: f32, sample_rate: f32) {
+    let sr = if sample_rate > 1000.0 { sample_rate } else { 48000.0 }
+    let fc = clamp_f32(cutoff_hz, 20.0, sr * 0.45)
+    let w0 = TWO_PI * fc.to_f64() / sr.to_f64()
+    let cos_w0 = cos_f64(w0)
+    let sin_w0 = sin_f64(w0)
+    let q_safe = if q.to_f64() > 0.1 { q.to_f64() } else { 0.1 }
+    let alpha = sin_w0 / (2.0 * q_safe)
+    let inv_a0 = 1.0 / (1.0 + alpha)
+    let half = (1.0 + cos_w0) * 0.5
+    sec.b0 = (half * inv_a0).to_f32()
+    sec.b1 = (-(1.0 + cos_w0) * inv_a0).to_f32()
+    sec.b2 = (half * inv_a0).to_f32()
+    sec.a1 = ((-2.0 * cos_w0) * inv_a0).to_f32()
+    sec.a2 = ((1.0 - alpha) * inv_a0).to_f32()
+    sec.z1_0 = 0.0
+    sec.z1_1 = 0.0
+    sec.z2_0 = 0.0
+    sec.z2_1 = 0.0
+}
+
+fn biquad_step(mut sec: BloodBiquad, x: f32, ch: u32) -> f32 {
+    if ch == 0 {
+        let y = sec.b0 * x + sec.z1_0
+        sec.z1_0 = sec.b1 * x - sec.a1 * y + sec.z2_0
+        sec.z2_0 = sec.b2 * x - sec.a2 * y
+        y
+    } else {
+        let y = sec.b0 * x + sec.z1_1
+        sec.z1_1 = sec.b1 * x - sec.a1 * y + sec.z2_1
+        sec.z2_1 = sec.b2 * x - sec.a2 * y
+        y
+    }
+}
+
+fn hp_init(mut hp: BloodHighPass, sr: f32, cutoff_hz: f32) {
+    biquad_set_hp(mut hp.s1, cutoff_hz, 0.54119610, sr)
+    biquad_set_hp(mut hp.s2, cutoff_hz, 1.3065630, sr)
+    hp.enabled = 0
+}
+
+fn hp_process(mut hp: BloodHighPass, mut samples: [f32], channels: u32) {
+    if hp.enabled == 0 || channels == 0 {
+        return
+    }
+    let ch_count = if channels < 2 { channels } else { 2 }
+    let stride = channels.to_u64()
+    let i: u64 = 0
+    while i + stride <= samples.len() {
+        let ch: u32 = 0
+        while ch < ch_count {
+            let idx = i + ch.to_u64()
+            let s1 = biquad_step(mut hp.s1, samples[idx], ch)
+            samples[idx] = biquad_step(mut hp.s2, s1, ch)
+            ch = ch + 1
+        }
+        i = i + stride
+    }
+}
+
+fn ng_configure(mut ng: BloodNoiseGate, sample_rate: f32, strength: f32, en: bool) {
+    let s = clamp_f32(strength, 0.0, 1.0)
+    let open_db = -56.0 + s * 26.0
+    let floor_db = -18.0 - s * 36.0
+    let sr = if sample_rate > 1000.0 { sample_rate } else { 48000.0 }
+    ng.threshold_lin = db_to_linear_f64(open_db.to_f64()).to_f32()
+    ng.close_threshold_lin = db_to_linear_f64((open_db - 4.5).to_f64()).to_f32()
+    ng.floor_gain = db_to_linear_f64(floor_db.to_f64()).to_f32()
+    ng.attack_coeff = time_to_coeff_f64(2.0, sr.to_f64()).to_f32()
+    ng.release_coeff = time_to_coeff_f64((90.0 + (1.0 - s) * 60.0).to_f64(), sr.to_f64()).to_f32()
+    ng.hold_samples = (sr * 0.045).to_u32()
+    ng.sub_strength = 0.25 + s * 0.65
+    ng.enabled = if en { 1 } else { 0 }
+}
+
+fn ng_init(mut ng: BloodNoiseGate, sr: f32) {
+    ng.envelope = 0.0
+    ng.gain_smooth = 1.0
+    ng.hold_counter = 0
+    ng.noise_floor_est = 0.0005
+    ng_configure(mut ng, sr, 0.5, false)
+}
+
+fn ng_process(mut ng: BloodNoiseGate, mut samples: [f32], channels: u32) {
+    if ng.enabled == 0 || channels == 0 {
+        return
+    }
+    let stride = channels.to_u64()
+    let i: u64 = 0
+    while i + stride <= samples.len() {
+        let peak: f32 = 0.0
+        let ch: u64 = 0
+        while ch < stride {
+            let a = abs_f32(samples[i + ch])
+            if a > peak { peak = a }
+            ch = ch + 1
+        }
+        let coeff = if peak > ng.envelope { ng.attack_coeff } else { ng.release_coeff }
+        ng.envelope = coeff * ng.envelope + (1.0 - coeff) * peak
+        if ng.envelope < ng.threshold_lin {
+            ng.noise_floor_est = 0.9995 * ng.noise_floor_est + 0.0005 * ng.envelope
+        } else if ng.envelope < ng.noise_floor_est {
+            ng.noise_floor_est = 0.99 * ng.noise_floor_est + 0.01 * ng.envelope
+        }
+        let target_gain = ng.floor_gain
+        if ng.envelope >= ng.threshold_lin {
+            target_gain = 1.0
+            ng.hold_counter = ng.hold_samples
+        } else if ng.hold_counter > 0 {
+            ng.hold_counter = ng.hold_counter - 1
+            target_gain = 1.0
+        } else if ng.envelope > ng.close_threshold_lin {
+            let span = max_f32(ng.threshold_lin - ng.close_threshold_lin, 0.000001)
+            let t = (ng.envelope - ng.close_threshold_lin) / span
+            let smooth_t = t * t * (3.0 - 2.0 * t)
+            target_gain = ng.floor_gain + smooth_t * (1.0 - ng.floor_gain)
+        }
+        if ng.envelope > 0.000001 {
+            let sub = max_f32(0.0, ng.envelope - ng.noise_floor_est * (1.0 + ng.sub_strength)) / ng.envelope
+            target_gain = target_gain * clamp_f32(sub, ng.floor_gain, 1.0)
+        }
+        let sc = if target_gain > ng.gain_smooth { ng.attack_coeff } else { ng.release_coeff }
+        ng.gain_smooth = sc * ng.gain_smooth + (1.0 - sc) * target_gain
+        let c2: u64 = 0
+        while c2 < stride {
+            samples[i + c2] = samples[i + c2] * ng.gain_smooth
+            c2 = c2 + 1
+        }
+        i = i + stride
+    }
+}
+
+fn comp_configure(mut c: BloodCompressor, sample_rate: f32, amount: f32, en: bool) {
+    let a = clamp_f32(amount, 0.0, 1.0)
+    let sr = if sample_rate > 1000.0 { sample_rate } else { 48000.0 }
+    c.threshold_db = -12.0 - a * 16.0
+    c.ratio = 1.8 + a * 4.2
+    c.knee_width_db = 6.0
+    c.attack_coeff = time_to_coeff_f64(5.0, sr.to_f64()).to_f32()
+    c.release_coeff = time_to_coeff_f64(95.0, sr.to_f64()).to_f32()
+    let gr_zero = (-c.threshold_db) * (1.0 - 1.0 / c.ratio)
+    let makeup_db = clamp_f32(gr_zero * 0.45, 0.0, 12.0)
+    c.makeup_gain_lin = db_to_linear_f64(makeup_db.to_f64()).to_f32()
+    c.enabled = if en { 1 } else { 0 }
+}
+
+fn comp_init(mut c: BloodCompressor, sr: f32) {
+    c.env_db = 0.0
+    comp_configure(mut c, sr, 0.5, false)
+}
+
+fn comp_process(mut c: BloodCompressor, mut samples: [f32], channels: u32) {
+    if c.enabled == 0 || channels == 0 {
+        return
+    }
+    let stride = channels.to_u64()
+    let half_knee = c.knee_width_db * 0.5
+    let inv_ratio_m1 = (1.0 / c.ratio) - 1.0
+    let i: u64 = 0
+    while i + stride <= samples.len() {
+        let peak: f32 = 0.0
+        let ch: u64 = 0
+        while ch < stride {
+            let a = abs_f32(samples[i + ch])
+            if a > peak { peak = a }
+            ch = ch + 1
+        }
+        let in_db = linear_to_db_f64(peak.to_f64()).to_f32()
+        let over_db = in_db - c.threshold_db
+        let gr_db: f32 = 0.0
+        if over_db <= -half_knee {
+            gr_db = 0.0
+        } else if over_db >= half_knee {
+            gr_db = over_db * inv_ratio_m1
+        } else {
+            let x = over_db + half_knee
+            gr_db = inv_ratio_m1 * (x * x) / (2.0 * c.knee_width_db)
+        }
+        let coeff = if gr_db < c.env_db { c.attack_coeff } else { c.release_coeff }
+        c.env_db = coeff * c.env_db + (1.0 - coeff) * gr_db
+        let total_gain = db_to_linear_f64(c.env_db.to_f64()).to_f32() * c.makeup_gain_lin
+        let c2: u64 = 0
+        while c2 < stride {
+            samples[i + c2] = samples[i + c2] * total_gain
+            c2 = c2 + 1
+        }
+        i = i + stride
+    }
+}
+
+fn bark_init(mut d: BloodAiBark) {
+    let n: u64 = 0
+    while n < FFT_N {
+        let phase = (TWO_PI * n.to_f64()) / FFT_N.to_f64()
+        d.window[n] = sqrt_f64(0.5 * (1.0 - cos_f64(phase))).to_f32()
+        d.in_ring_l[n] = 0.0
+        d.in_ring_r[n] = 0.0
+        d.out_accum_l[n] = 0.0
+        d.out_accum_r[n] = 0.0
+        n = n + 1
+    }
+    let h: u64 = 0
+    while h < FFT_HOP {
+        d.out_ready_l[h] = 0.0
+        d.out_ready_r[h] = 0.0
+        h = h + 1
+    }
+    let b: u64 = 0
+    while b < BARK_BANDS {
+        d.noise_psd[b] = 0.00001
+        d.prev_post_psd[b] = 0.0
+        d.smooth_gain[b] = 1.0
+        b = b + 1
+    }
+    d.hop_pos = 0
+    d.primed = 0
+    d.speech_prob_smooth = 0.0
+    d.warmup_frames = 0
+    d.strength = 0.65
+    d.enabled = 0
+}
+
+fn fft512_inplace(mut re: [f32; 512], mut im: [f32; 512], inverse: bool) {
+    let j: u64 = 0
+    let i: u64 = 1
+    while i < FFT_N {
+        let bit: u64 = FFT_N >> 1
+        while (j & bit) != 0 {
+            j = j ^ bit
+            bit = bit >> 1
+        }
+        j = j ^ bit
+        if i < j {
+            let tr = re[i]
+            re[i] = re[j]
+            re[j] = tr
+            let ti = im[i]
+            im[i] = im[j]
+            im[j] = ti
+        }
+        i = i + 1
+    }
+    let sign: f64 = if inverse { 1.0 } else { -1.0 }
+    let len: u64 = 2
+    while len <= FFT_N {
+        let half = len >> 1
+        let ang = sign * TWO_PI / len.to_f64()
+        let wlen_r = cos_f64(ang).to_f32()
+        let wlen_i = sin_f64(ang).to_f32()
+        let base: u64 = 0
+        while base < FFT_N {
+            let wr: f32 = 1.0
+            let wi: f32 = 0.0
+            let k: u64 = 0
+            while k < half {
+                let p0 = base + k
+                let p1 = p0 + half
+                let ur = re[p0]
+                let ui = im[p0]
+                let vr = re[p1] * wr - im[p1] * wi
+                let vi = re[p1] * wi + im[p1] * wr
+                re[p0] = ur + vr
+                im[p0] = ui + vi
+                re[p1] = ur - vr
+                im[p1] = ui - vi
+                let nwr = wr * wlen_r - wi * wlen_i
+                wi = wr * wlen_i + wi * wlen_r
+                wr = nwr
+                k = k + 1
+            }
+            base = base + len
+        }
+        len = len << 1
+    }
+    if inverse {
+        let inv_n: f32 = 1.0 / FFT_N.to_f32()
+        let idx: u64 = 0
+        while idx < FFT_N {
+            re[idx] = re[idx] * inv_n
+            im[idx] = im[idx] * inv_n
+            idx = idx + 1
+        }
+    }
+}
+
+fn bark_process_frame(mut d: BloodAiBark, stereo: bool) {
+    let re_l: [f32; 512] = [0.0; 512]
+    let im_l: [f32; 512] = [0.0; 512]
+    let re_r: [f32; 512] = [0.0; 512]
+    let im_r: [f32; 512] = [0.0; 512]
+    let n: u64 = 0
+    while n < FFT_N {
+        re_l[n] = d.in_ring_l[n] * d.window[n]
+        re_r[n] = if stereo { d.in_ring_r[n] * d.window[n] } else { 0.0 }
+        n = n + 1
+    }
+    fft512_inplace(mut re_l, mut im_l, false)
+    if stereo {
+        fft512_inplace(mut re_r, mut im_r, false)
+    }
+    let band_psd: [f32; 16] = [0.0; 16]
+    let b: u64 = 0
+    while b < BARK_BANDS {
+        let k0 = bark_edge(b)
+        let k1 = bark_edge(b + 1)
+        let sum_p: f32 = 0.0
+        let k = k0
+        while k < k1 {
+            let p = re_l[k] * re_l[k] + im_l[k] * im_l[k]
+            if stereo {
+                p = 0.5 * (p + re_r[k] * re_r[k] + im_r[k] * im_r[k])
+            }
+            sum_p = sum_p + p
+            k = k + 1
+        }
+        let span = if k1 > k0 { (k1 - k0).to_f32() } else { 1.0 }
+        band_psd[b] = sum_p / span
+        b = b + 1
+    }
+    if d.warmup_frames < 8 {
+        d.warmup_frames = d.warmup_frames + 1
+        let wb: u64 = 0
+        while wb < BARK_BANDS {
+            if d.warmup_frames == 1 {
+                d.noise_psd[wb] = max_f32(band_psd[wb], 0.0000001)
+            } else {
+                d.noise_psd[wb] = 0.75 * d.noise_psd[wb] + 0.25 * min_f32(band_psd[wb], d.noise_psd[wb] * 2.5)
+            }
+            wb = wb + 1
+        }
+    }
+    let voice_e: f32 = 0.0000001
+    let non_voice_e: f32 = 0.0000001
+    let snr_acc: f32 = 0.0
+    let vb: u64 = 0
+    while vb < BARK_BANDS {
+        let n_est = max_f32(d.noise_psd[vb], 0.0000001)
+        let post_snr = band_psd[vb] / n_est
+        if vb >= 2 && vb <= 13 {
+            voice_e = voice_e + band_psd[vb]
+            snr_acc = snr_acc + min_f32(post_snr, 40.0)
+        } else {
+            non_voice_e = non_voice_e + band_psd[vb]
+        }
+        vb = vb + 1
+    }
+    let avg_snr = snr_acc / 12.0
+    let formant = voice_e / (voice_e + non_voice_e * 1.5)
+    let logit = (avg_snr - (2.2 + d.strength * 1.4)) * 1.35 + (formant - 0.45) * 3.2
+    let raw_p = (1.0 / (1.0 + exp_f64(-clamp_f32(logit, -12.0, 12.0).to_f64()))).to_f32()
+    let pc: f32 = if raw_p > d.speech_prob_smooth { 0.35 } else { 0.82 }
+    d.speech_prob_smooth = pc * d.speech_prob_smooth + (1.0 - pc) * raw_p
+    let over_sub: f32 = 1.0 + d.strength * 2.6
+    let min_floor = db_to_linear_f64((-14.0 - d.strength * 32.0).to_f64()).to_f32()
+    let target_g: [f32; 16] = [0.0; 16]
+    let tb: u64 = 0
+    while tb < BARK_BANDS {
+        let p_cur = band_psd[tb]
+        if d.speech_prob_smooth < 0.35 {
+            d.noise_psd[tb] = 0.96 * d.noise_psd[tb] + 0.04 * p_cur
+        } else if p_cur < d.noise_psd[tb] {
+            d.noise_psd[tb] = 0.85 * d.noise_psd[tb] + 0.15 * p_cur
+        } else {
+            d.noise_psd[tb] = d.noise_psd[tb] * 1.0004
+        }
+        let n_psd = max_f32(d.noise_psd[tb] * over_sub, 0.00000001)
+        let gamma = p_cur / n_psd
+        let xi_dd = 0.92 * (d.prev_post_psd[tb] / n_psd) + 0.08 * max_f32(gamma - 1.0, 0.0)
+        let g_w = xi_dd / (1.0 + xi_dd)
+        let vad_w = min_floor + (1.0 - min_floor) * (0.25 + 0.75 * d.speech_prob_smooth)
+        let g_cl = max_f32(g_w * vad_w, min_floor)
+        if tb == 0 || tb == 15 {
+            g_cl = g_cl * (0.55 + 0.45 * d.speech_prob_smooth)
+        }
+        target_g[tb] = clamp_f32(g_cl, min_floor, 1.0)
+        tb = tb + 1
+    }
+    let sb: u64 = 0
+    while sb < BARK_BANDS {
+        let g = target_g[sb]
+        if sb > 0 && sb + 1 < BARK_BANDS {
+            g = 0.2 * target_g[sb - 1] + 0.6 * g + 0.2 * target_g[sb + 1]
+        }
+        let gc: f32 = if g > d.smooth_gain[sb] { 0.30 } else { 0.72 }
+        d.smooth_gain[sb] = gc * d.smooth_gain[sb] + (1.0 - gc) * g
+        d.prev_post_psd[sb] = band_psd[sb] * d.smooth_gain[sb] * d.smooth_gain[sb]
+        sb = sb + 1
+    }
+    re_l[0] = re_l[0] * min_floor
+    im_l[0] = 0.0
+    re_l[256] = re_l[256] * d.smooth_gain[15]
+    im_l[256] = 0.0
+    if stereo {
+        re_r[0] = re_r[0] * min_floor
+        im_r[0] = 0.0
+        re_r[256] = re_r[256] * d.smooth_gain[15]
+        im_r[256] = 0.0
+    }
+    let ab: u64 = 0
+    while ab < BARK_BANDS {
+        let k0 = bark_edge(ab)
+        let k1 = bark_edge(ab + 1)
+        let g0 = d.smooth_gain[ab]
+        let g1 = if ab + 1 < BARK_BANDS { d.smooth_gain[ab + 1] } else { g0 }
+        let span_f = if k1 > k0 { (k1 - k0).to_f32() } else { 1.0 }
+        let k = k0
+        while k < k1 {
+            let t = (k - k0).to_f32() / span_f
+            let gk = g0 + (g1 - g0) * t
+            let mir = FFT_N - k
+            re_l[k] = re_l[k] * gk
+            im_l[k] = im_l[k] * gk
+            re_l[mir] = re_l[k]
+            im_l[mir] = -im_l[k]
+            if stereo {
+                re_r[k] = re_r[k] * gk
+                im_r[k] = im_r[k] * gk
+                re_r[mir] = re_r[k]
+                im_r[mir] = -im_r[k]
+            }
+            k = k + 1
+        }
+        ab = ab + 1
+    }
+    fft512_inplace(mut re_l, mut im_l, true)
+    if stereo {
+        fft512_inplace(mut re_r, mut im_r, true)
+    }
+    let on: u64 = 0
+    while on < FFT_N {
+        d.out_accum_l[on] = d.out_accum_l[on] + re_l[on] * d.window[on]
+        if stereo {
+            d.out_accum_r[on] = d.out_accum_r[on] + re_r[on] * d.window[on]
+        }
+        on = on + 1
+    }
+    let h: u64 = 0
+    while h < FFT_HOP {
+        d.out_ready_l[h] = d.out_accum_l[h]
+        d.out_accum_l[h] = d.out_accum_l[h + FFT_HOP]
+        d.out_accum_l[h + FFT_HOP] = 0.0
+        if stereo {
+            d.out_ready_r[h] = d.out_accum_r[h]
+            d.out_accum_r[h] = d.out_accum_r[h + FFT_HOP]
+            d.out_accum_r[h + FFT_HOP] = 0.0
+        }
+        h = h + 1
+    }
+    d.primed = 1
+}
+
+fn bark_process(mut d: BloodAiBark, mut samples: [f32], channels: u32) {
+    if d.enabled == 0 || channels == 0 || samples.len() == 0 {
+        return
+    }
+    let stride = channels.to_u64()
+    let stereo = channels >= 2
+    let idx: u64 = 0
+    while idx + stride <= samples.len() {
+        let in_l = samples[idx]
+        let in_r = if stereo { samples[idx + 1] } else { in_l }
+        let hp = d.hop_pos.to_u64()
+        d.in_ring_l[FFT_HOP + hp] = in_l
+        if stereo {
+            d.in_ring_r[FFT_HOP + hp] = in_r
+        }
+        if d.primed != 0 {
+            samples[idx] = d.out_ready_l[hp]
+            if stereo {
+                samples[idx + 1] = d.out_ready_r[hp]
+            }
+        }
+        let next_hp = d.hop_pos + 1
+        if next_hp.to_u64() >= FFT_HOP {
+            bark_process_frame(mut d, stereo)
+            let m: u64 = 0
+            while m < FFT_HOP {
+                d.in_ring_l[m] = d.in_ring_l[m + FFT_HOP]
+                if stereo {
+                    d.in_ring_r[m] = d.in_ring_r[m + FFT_HOP]
+                }
+                m = m + 1
+            }
+            d.hop_pos = 0
+        } else {
+            d.hop_pos = next_hp
+        }
+        idx = idx + stride
+    }
+}
+
+@export("blood_dsp_voice_init")
+pub fn blood_dsp_voice_init(mut st: BloodVoiceState, sr: f32) {
+    let valid_sr = if sr > 1000.0 { sr } else { 48000.0 }
+    st.sample_rate = valid_sr
+    st.ns_mode = 0
+    st.gain_linear = 1.0
+    st.volume_multiplier = 1.0
+    hp_init(mut st.high_pass, valid_sr, 85.0)
+    ng_init(mut st.noise_gate, valid_sr)
+    comp_init(mut st.compressor, valid_sr)
+    bark_init(mut st.ai_denoiser)
+}
+
+@export("blood_dsp_voice_configure")
+pub fn blood_dsp_voice_configure(
+    mut st: BloodVoiceState,
+    sr: f32,
+    ns: bool,
+    ns_mode: u32,
+    ns_strength: f32,
+    comp: bool,
+    comp_amount: f32,
+    gain_db: f32,
+    volume: f32
+) {
+    let valid_sr = if sr > 1000.0 { sr } else { 48000.0 }
+    if abs_f32(valid_sr - st.sample_rate) > 1.0 {
+        hp_init(mut st.high_pass, valid_sr, 85.0)
+        st.sample_rate = valid_sr
+    }
+    st.ns_mode = ns_mode
+    st.high_pass.enabled = if ns { 1 } else { 0 }
+    if ns_mode == 0 {
+        st.ai_denoiser.strength = clamp_f32(ns_strength, 0.05, 1.0)
+        st.ai_denoiser.enabled = if ns { 1 } else { 0 }
+        ng_configure(mut st.noise_gate, valid_sr, ns_strength * 0.45, ns)
+    } else {
+        st.ai_denoiser.enabled = 0
+        ng_configure(mut st.noise_gate, valid_sr, ns_strength, ns)
+    }
+    comp_configure(mut st.compressor, valid_sr, comp_amount, comp)
+    st.gain_linear = db_to_linear_f64(clamp_f32(gain_db, -24.0, 30.0).to_f64()).to_f32()
+    st.volume_multiplier = clamp_f32(volume, 0.0, 4.0)
+}
+
+@export("blood_dsp_voice_process")
+pub fn blood_dsp_voice_process(mut st: BloodVoiceState, mut samples: [f32], channels: u32) {
+    if samples.len() == 0 || channels == 0 {
+        return
+    }
+    hp_process(mut st.high_pass, mut samples, channels)
+    bark_process(mut st.ai_denoiser, mut samples, channels)
+    ng_process(mut st.noise_gate, mut samples, channels)
+    comp_process(mut st.compressor, mut samples, channels)
+    let scale = st.gain_linear * st.volume_multiplier
+    let i: u64 = 0
+    while i < samples.len() {
+        samples[i] = soft_limit_85((samples[i] * scale).to_f64()).to_f32()
+        i = i + 1
+    }
+}
+
+@export("blood_dsp_sys_init")
+pub fn blood_dsp_sys_init(mut st: BloodSystemState, sr: f32) {
+    let valid_sr = if sr > 1000.0 { sr } else { 48000.0 }
+    st.sample_rate = valid_sr
+    st.gain_linear = 1.0
+    st.volume_multiplier = 1.0
+    hp_init(mut st.high_pass, valid_sr, 35.0)
+    comp_init(mut st.compressor, valid_sr)
+}
+
+@export("blood_dsp_sys_configure")
+pub fn blood_dsp_sys_configure(
+    mut st: BloodSystemState,
+    sr: f32,
+    clarity_hp: bool,
+    comp: bool,
+    comp_amount: f32,
+    gain_db: f32,
+    volume: f32
+) {
+    let valid_sr = if sr > 1000.0 { sr } else { 48000.0 }
+    if abs_f32(valid_sr - st.sample_rate) > 1.0 {
+        hp_init(mut st.high_pass, valid_sr, 35.0)
+        st.sample_rate = valid_sr
+    }
+    st.high_pass.enabled = if clarity_hp { 1 } else { 0 }
+    comp_configure(mut st.compressor, valid_sr, comp_amount, comp)
+    st.gain_linear = db_to_linear_f64(clamp_f32(gain_db, -12.0, 18.0).to_f64()).to_f32()
+    st.volume_multiplier = clamp_f32(volume, 0.0, 4.0)
+}
+
+@export("blood_dsp_sys_process")
+pub fn blood_dsp_sys_process(mut st: BloodSystemState, mut samples: [f32], channels: u32) {
+    if samples.len() == 0 || channels == 0 {
+        return
+    }
+    hp_process(mut st.high_pass, mut samples, channels)
+    comp_process(mut st.compressor, mut samples, channels)
+    let scale = st.gain_linear * st.volume_multiplier
+    let i: u64 = 0
+    while i < samples.len() {
+        samples[i] = soft_limit_85((samples[i] * scale).to_f64()).to_f32()
+        i = i + 1
+    }
+}
+
+test "fft512 roundtrip preserves signal energy" {
+    let re: [f32; 512] = [0.0; 512]
+    let im: [f32; 512] = [0.0; 512]
+    let i: u64 = 0
+    while i < FFT_N {
+        re[i] = sin_f64(TWO_PI * 8.0 * i.to_f64() / FFT_N.to_f64()).to_f32()
+        i = i + 1
+    }
+    let orig = re[17]
+    fft512_inplace(mut re, mut im, false)
+    fft512_inplace(mut re, mut im, true)
+    assert abs_f32(re[17] - orig) < 0.005
+}

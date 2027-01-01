@@ -1,0 +1,122 @@
+namespace lifescreen_blood
+
+@export("blood_ui_encoder_label_ptr")
+pub fn blood_ui_encoder_label_ptr(choice: i32) -> std.ffi.CStr {
+    match choice {
+        0 => c"QuickSync H.264 (Intel QSV) [HW]",
+        1 => c"QuickSync HEVC (Intel QSV) [HW]",
+        2 => c"Intel Media SDK (oneVPL / QSV)",
+        3 => c"GPU Hardware (NVENC / AMF)",
+        4 => c"Windows Media Foundation (WMF)",
+        5 => c"OpenH264 (Cisco Baseline)",
+        6 => c"libx264 (Software CPU)",
+        7 => c"Motion JPEG (MJPEG)",
+        _ => c"Auto Hardware Encoder",
+    }
+}
+
+@export("blood_ui_camera_filter_ptr")
+pub fn blood_ui_camera_filter_ptr(filter_idx: i32) -> std.ffi.CStr {
+    match filter_idx {
+        1 => c"Cinema Warm",
+        2 => c"Cool Teal",
+        3 => c"Black & White",
+        4 => c"Sepia Vintage",
+        5 => c"Cyberpunk Neon",
+        6 => c"Studio Soft",
+        7 => c"High Contrast",
+        _ => c"None (Original)",
+    }
+}
+
+@export("blood_ui_stream_url_ptr")
+pub fn blood_ui_stream_url_ptr(service: i32) -> std.ffi.CStr {
+    match service {
+        0 => c"rtmp://a.rtmp.youtube.com/live2",
+        1 => c"rtmp://live.twitch.tv/app",
+        2 => c"rtmps://fa723fc1b171.global-contribute.live-video.net/app",
+        3 => c"rtmps://live-api-s.facebook.com:443/rtmp",
+        4 => c"rtmp://",
+        5 => c"srt://",
+        _ => c"rtmp://",
+    }
+}
+
+@export("blood_ui_calc_fps")
+pub fn blood_ui_calc_fps(encoded_frames: u64, duration_sec: f64) -> f32 {
+    if duration_sec > 0.1 {
+        (encoded_frames.to_f64() / duration_sec).to_f32()
+    } else {
+        0.0
+    }
+}
+
+@export("blood_ui_bitrate_kbps")
+pub fn blood_ui_bitrate_kbps(file_bytes: u64, duration_sec: f64) -> u32 {
+    if duration_sec > 0.5 {
+        ((file_bytes.to_f64() * 8.0) / (duration_sec * 1000.0)).to_u32()
+    } else {
+        0
+    }
+}
+
+fn parse_semver_part(bytes: [u8], pos: u64) -> u64 {
+    let acc: u64 = 0
+    let i = pos
+    while i < bytes.len() {
+        let ch = bytes[i]
+        if ch >= 48 && ch <= 57 {
+            acc = acc * 10 + (ch - 48).to_u64()
+            i = i + 1
+        } else {
+            break
+        }
+    }
+    acc
+}
+
+fn next_semver_part(bytes: [u8], pos: u64) -> u64 {
+    let i = pos
+    while i < bytes.len() {
+        if bytes[i] == 46 {
+            return i + 1
+        }
+        i = i + 1
+    }
+    bytes.len()
+}
+
+pub fn semver_cmp_bytes(a: [u8], b: [u8]) -> i32 {
+    let pa: u64 = if a.len() > 0 && (a[0] == 118 || a[0] == 86) { 1 } else { 0 }
+    let pb: u64 = if b.len() > 0 && (b[0] == 118 || b[0] == 86) { 1 } else { 0 }
+    let k: u64 = 0
+    while k < 3 {
+        let va = parse_semver_part(a, pa)
+        let vb = parse_semver_part(b, pb)
+        if va > vb { return 1 }
+        if va < vb { return -1 }
+        pa = next_semver_part(a, pa)
+        pb = next_semver_part(b, pb)
+        k = k + 1
+    }
+    0
+}
+
+@export("blood_ui_semver_cmp")
+pub fn blood_ui_semver_cmp(a: [u8], b: [u8]) -> i32 {
+    semver_cmp_bytes(a, b)
+}
+
+test "ui format telemetry and semver compare" {
+    assert blood_ui_calc_fps(180, 3.0) == 60.0
+    assert blood_ui_calc_fps(5, 0.05) == 0.0
+    assert blood_ui_bitrate_kbps(500000, 1.0) == 4000
+    assert blood_ui_bitrate_kbps(1000, 0.2) == 0
+    let v1 = std.bytes.of_str("v0.1.6")
+    let v2 = std.bytes.of_str("0.1.5")
+    let v3 = std.bytes.of_str("0.1.6")
+    let v4 = std.bytes.of_str("0.2.0")
+    assert semver_cmp_bytes(v1.view_of(), v2.view_of()) == 1
+    assert semver_cmp_bytes(v1.view_of(), v3.view_of()) == 0
+    assert semver_cmp_bytes(v2.view_of(), v4.view_of()) == -1
+}

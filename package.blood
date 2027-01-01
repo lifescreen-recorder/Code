@@ -17,6 +17,22 @@ Package {
             "blood_is_low_end_hw",
             "blood_calc_frame_slot",
             "blood_calc_expected_frames",
+            "blood_tr_ptr",
+            "blood_dsp_voice_init",
+            "blood_dsp_voice_configure",
+            "blood_dsp_voice_process",
+            "blood_dsp_sys_init",
+            "blood_dsp_sys_configure",
+            "blood_dsp_sys_process",
+            "blood_ui_theme_color_u32",
+            "blood_ui_theme_is_dark",
+            "blood_ui_status_color_u32",
+            "blood_ui_encoder_label_ptr",
+            "blood_ui_camera_filter_ptr",
+            "blood_ui_stream_url_ptr",
+            "blood_ui_calc_fps",
+            "blood_ui_bitrate_kbps",
+            "blood_ui_semver_cmp",
         ]
         windows: Link {
             c_sources: [
@@ -34,7 +50,6 @@ Package {
                 "src/ui/imgui_bridge.cpp",
                 "src/platform/windows/camera_engine.cpp",
                 "src/platform/windows/screenshot_engine.cpp",
-                "src_blood/native/audio_dsp_engine.cpp",
                 "src_blood/native/ls_host.cpp",
             ]
             include_dirs: [

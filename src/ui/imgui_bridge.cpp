@@ -42,279 +42,19 @@ extern "C" void lifescreen_dsp_test_mic_process_ex(
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
-static inline const char* tr_ext_core(int lang, const char* en) {
-    if (!en) return "";
-    if (strcmp(en, "Recorder") == 0) {
-        switch (lang) {
-            case 6: return "Gravador";
-            case 7: return "錄製主頁";
-            case 8: return "レコーダー";
-            case 9: return "레코더";
-            case 10: case 11: return "Înregistrare";
-            case 12: return "Grabadora";
-            case 13: return "Opptaker";
-            case 15: return "रिकॉर्डर";
-            case 16: return "المسجل";
-            case 17: return "מקליט";
-            default: return en;
-        }
-    }
-    if (strcmp(en, "Live Preview") == 0) {
-        switch (lang) {
-            case 6: return "Prévia ao Vivo";
-            case 7: return "即時預覽";
-            case 8: return "ライブプレビュー";
-            case 9: return "실시간 미리보기";
-            case 10: case 11: return "Previzualizare";
-            case 12: return "Vista Previa";
-            case 13: return "Forhåndsvisning";
-            case 15: return "लाइव पूर्वावलोकन";
-            case 16: return "معاينة مباشرة";
-            case 17: return "תצוגה חיה";
-            default: return en;
-        }
-    }
-    if (strcmp(en, "Settings") == 0) {
-        switch (lang) {
-            case 6: return "Configurações";
-            case 7: return "設定";
-            case 8: return "設定";
-            case 9: return "설정";
-            case 10: case 11: return "Setări";
-            case 12: return "Ajustes";
-            case 13: return "Innstillinger";
-            case 15: return "सेटिंग्स";
-            case 16: return "الإعدادات";
-            case 17: return "הגדרות";
-            default: return en;
-        }
-    }
-    if (strcmp(en, "START RECORDING (F9)") == 0) {
-        switch (lang) {
-            case 6: return "INICIAR GRAVAÇÃO (F9)";
-            case 7: return "開始錄製 (F9)";
-            case 8: return "録画開始 (F9)";
-            case 9: return "녹화 시작 (F9)";
-            case 10: case 11: return "ÎNCEPE ÎNREGISTRAREA (F9)";
-            case 12: return "INICIAR GRABACIÓN (F9)";
-            case 13: return "START OPPTAK (F9)";
-            case 15: return "रिकॉर्डिंग शुरू करें (F9)";
-            case 16: return "بدء التسجيل (F9)";
-            case 17: return "התחל הקלטה (F9)";
-            default: return en;
-        }
-    }
-    if (strcmp(en, "STOP (F9)") == 0) {
-        switch (lang) {
-            case 6: return "PARAR (F9)";
-            case 7: return "停止錄製 (F9)";
-            case 8: return "停止 (F9)";
-            case 9: return "중지 (F9)";
-            case 10: case 11: return "OPREȘTE (F9)";
-            case 12: return "DETENER (F9)";
-            case 13: return "STOPP (F9)";
-            case 15: return "रोकें (F9)";
-            case 16: return "إيقاف (F9)";
-            case 17: return "עצור (F9)";
-            default: return en;
-        }
-    }
-    if (strcmp(en, "PAUSE") == 0) {
-        switch (lang) {
-            case 6: return "PAUSAR";
-            case 7: return "暫停";
-            case 8: return "一時停止";
-            case 9: return "일시정지";
-            case 10: case 11: return "PAUZĂ";
-            case 12: return "PAUSA";
-            case 13: return "PAUSE";
-            case 15: return "रोकें";
-            case 16: return "إيقاف مؤقت";
-            case 17: return "השהה";
-            default: return en;
-        }
-    }
-    if (strcmp(en, "RESUME") == 0) {
-        switch (lang) {
-            case 6: return "RETOMAR";
-            case 7: return "繼續";
-            case 8: return "再開";
-            case 9: return "재개";
-            case 10: case 11: return "CONTINUĂ";
-            case 12: return "REANUDAR";
-            case 13: return "FORTSETT";
-            case 15: return "जारी रखें";
-            case 16: return "استئناف";
-            case 17: return "המשך";
-            default: return en;
-        }
-    }
-    if (strcmp(en, "READY") == 0) {
-        switch (lang) {
-            case 6: return "PRONTO";
-            case 7: return "就緒";
-            case 8: return "準備完了";
-            case 9: return "준비";
-            case 10: case 11: return "GATA";
-            case 12: return "LISTO";
-            case 13: return "KLAR";
-            case 15: return "तैयार";
-            case 16: return "جاهز";
-            case 17: return "מוכן";
-            default: return en;
-        }
-    }
-    if (strcmp(en, "RECORDING") == 0) {
-        switch (lang) {
-            case 6: return "GRAVANDO";
-            case 7: return "錄製中";
-            case 8: return "録画中";
-            case 9: return "녹화 중";
-            case 10: case 11: return "ÎNREG.";
-            case 12: return "GRABANDO";
-            case 13: return "TAR OPP";
-            case 15: return "रिकॉर्डिंग";
-            case 16: return "جاري التسجيل";
-            case 17: return "מקליט";
-            default: return en;
-        }
-    }
-    if (strcmp(en, "Screen") == 0) {
-        switch (lang) {
-            case 6: return "Tela";
-            case 7: return "螢幕";
-            case 8: return "画面";
-            case 9: return "화면";
-            case 10: case 11: return "Ecran";
-            case 12: return "Pantalla";
-            case 13: return "Skjerm";
-            case 15: return "स्क्रीन";
-            case 16: return "الشاشة";
-            case 17: return "מסך";
-            default: return en;
-        }
-    }
-    if (strcmp(en, "Window") == 0) {
-        switch (lang) {
-            case 6: return "Janela";
-            case 7: return "視窗";
-            case 8: return "ウィンドウ";
-            case 9: return "창";
-            case 10: case 11: return "Fereastră";
-            case 12: return "Ventana";
-            case 13: return "Vindu";
-            case 15: return "विंडो";
-            case 16: return "نافذة";
-            case 17: return "חלון";
-            default: return en;
-        }
-    }
-    if (strcmp(en, "Game") == 0) {
-        switch (lang) {
-            case 6: return "Jogo";
-            case 7: return "遊戲";
-            case 8: return "ゲーム";
-            case 9: return "게임";
-            case 10: case 11: return "Joc";
-            case 12: return "Juego";
-            case 13: return "Spill";
-            case 15: return "गेम";
-            case 16: return "لعبة";
-            case 17: return "משחק";
-            default: return en;
-        }
-    }
-    if (strcmp(en, "Language") == 0) {
-        switch (lang) {
-            case 6: return "Idioma";
-            case 7: return "語言";
-            case 8: return "言語";
-            case 9: return "언어";
-            case 10: case 11: return "Limbă";
-            case 12: return "Idioma";
-            case 13: return "Språk";
-            case 15: return "भाषा";
-            case 16: return "اللغة";
-            case 17: return "שפה";
-            default: return en;
-        }
-    }
-    if (strcmp(en, "Audio") == 0) {
-        switch (lang) {
-            case 6: return "Áudio";
-            case 7: return "音訊";
-            case 8: return "音声";
-            case 9: return "오디오";
-            case 10: case 11: return "Audio";
-            case 12: return "Audio";
-            case 13: return "Lyd";
-            case 15: return "ऑडियो";
-            case 16: return "الصوت";
-            case 17: return "שמע";
-            default: return en;
-        }
-    }
-    if (strcmp(en, "Size") == 0) {
-        switch (lang) {
-            case 6: return "Tamanho";
-            case 7: return "大小";
-            case 8: return "サイズ";
-            case 9: return "크기";
-            case 10: case 11: return "Mărime";
-            case 12: return "Tamaño";
-            case 13: return "Størrelse";
-            case 15: return "आकार";
-            case 16: return "الحجم";
-            case 17: return "גודל";
-            default: return en;
-        }
-    }
-    if (strcmp(en, "Dropped") == 0) {
-        switch (lang) {
-            case 6: return "Perdidos";
-            case 7: return "掉幀";
-            case 8: return "ドロップ";
-            case 9: return "드롭";
-            case 10: case 11: return "Pierdute";
-            case 12: return "Perdidos";
-            case 13: return "Tapt";
-            case 15: return "छूटे";
-            case 16: return "المفقودة";
-            case 17: return "הושמטו";
-            default: return en;
-        }
-    }
-    if (strcmp(en, "Live Stream") == 0) {
-        switch (lang) {
-            case 6: return "Transmissão";
-            case 7: return "直播串流";
-            case 8: return "ライブ配信";
-            case 9: return "라이브 방송";
-            case 10: case 11: return "Transmisie";
-            case 12: return "En Vivo";
-            case 13: return "Direktesending";
-            case 15: return "लाइव स्ट्रीम";
-            case 16: return "بث مباشر";
-            case 17: return "שידור חי";
-            default: return en;
-        }
-    }
-    if (strcmp(en, "Update") == 0) {
-        switch (lang) {
-            case 6: return "Atualizar";
-            case 7: return "更新";
-            case 8: return "更新";
-            case 9: return "업데이트";
-            case 10: case 11: return "Actualiz.";
-            case 12: return "Actualizar";
-            case 13: return "Oppdater";
-            case 15: return "अपडेट";
-            case 16: return "تحديث";
-            case 17: return "עדכון";
-            default: return en;
-        }
-    }
-    return en;
+extern "C" const char* blood_tr_ptr(int id, int lang);
+extern "C" uint32_t blood_ui_theme_color_u32(int theme, int role);
+extern "C" int blood_ui_theme_is_dark(int theme);
+extern "C" uint32_t blood_ui_status_color_u32(int state);
+extern "C" int blood_ui_semver_cmp(const uint8_t* a, size_t a_len, const uint8_t* b, size_t b_len);
+
+static inline ImVec4 u32_to_imvec4(uint32_t c) {
+    return ImVec4(
+        (float)(c & 0xFF) / 255.0f,
+        (float)((c >> 8) & 0xFF) / 255.0f,
+        (float)((c >> 16) & 0xFF) / 255.0f,
+        (float)((c >> 24) & 0xFF) / 255.0f
+    );
 }
 
 static inline const char* tr(int lang, const char* en, const char* uk, const char* zh, const char* de, const char* fr, const char* pl) {
@@ -324,9 +64,7 @@ static inline const char* tr(int lang, const char* en, const char* uk, const cha
         case 3: return de;
         case 4: return fr;
         case 5: return pl;
-        case 14: return en;
-        case 0: return en;
-        default: return tr_ext_core(lang, en);
+        default: return en;
     }
 }
 
@@ -809,23 +547,17 @@ static void render_app_audio_mixer_ui(int lang) {
     }
 
     ImGui::TextColored(ImVec4(0.20f, 0.65f, 1.00f, 1.00f), "%s",
-        tr(lang,
-            "Per-Application Volume Mixer (Adjust before recording):",
-            "Гучність активних додатків (налаштування перед записом):",
-            "活动应用程序音量独立调节 (录制前设置):",
-            "Lautstärke aktiver Anwendungen (Vor Aufnahme anpassen):",
-            "Mixeur de volume par application (Ajuster avant l'enregistrement) :",
-            "Głośność aktywnych aplikacji (Dostosuj przed nagrywaniem):"));
+        blood_tr_ptr(0, lang));
     ImGui::Spacing();
 
-    if (ImGui::Button(tr(lang, "Refresh Application List", "Оновити список додатків", "刷新应用程序列表", "Anwendungsliste aktualisieren", "Actualiser la liste", "Odśwież listę aplikacji"))) {
+    if (ImGui::Button(blood_tr_ptr(1, lang))) {
         refresh_audio_sessions();
     }
 
     ImGui::Spacing();
 
     if (g_audioSessionCount == 0) {
-        ImGui::TextDisabled("%s", tr(lang, "No active audio-producing applications detected.", "Немає активних додатків, що відтворюють звук.", "未检测到正在发声的应用程序。", "Keine aktiven Audioanwendungen erkannt.", "Aucune application audio active détectée.", "Nie wykryto aplikacji odtwarzających dźwięk."));
+        ImGui::TextDisabled("%s", blood_tr_ptr(2, lang));
     } else {
         for (int i = 0; i < g_audioSessionCount; i++) {
             AppAudioSession &sess = g_audioSessions[i];
@@ -837,7 +569,7 @@ static void render_app_audio_mixer_ui(int lang) {
                 apply_app_volume(sess.pid, sess.volume, sess.mute);
             }
             if (ImGui::IsItemHovered()) {
-                ImGui::SetTooltip("%s", sess.mute ? tr(lang, "Unmute", "Увімкнути звук", "取消静音", "Stummschaltung aufheben", "Rétablir le son", "Wyłącz wyciszenie") : tr(lang, "Mute", "Вимкнути звук", "静音", "Stummschalten", "Couper le son", "Wycisz"));
+                ImGui::SetTooltip("%s", sess.mute ? blood_tr_ptr(3, lang) : blood_tr_ptr(4, lang));
             }
 
             ImGui::SameLine();
@@ -1349,15 +1081,15 @@ static void ensure_tray_icon(void) {
 static void show_tray_context_menu(HWND hWnd) {
     HMENU hMenu = CreatePopupMenu();
     if (!hMenu) return;
-    const char* s_open = tr(g_trayLang, "Open LifeScreen", "Відкрити LifeScreen", "打开 LifeScreen", "LifeScreen öffnen", "Ouvrir LifeScreen", "Otwórz LifeScreen");
+    const char* s_open = blood_tr_ptr(5, g_trayLang);
     const char* s_rec = g_trayIsRecording
-        ? tr(g_trayLang, "Stop Recording", "Зупинити запис", "停止录制", "Aufnahme stoppen", "Arrêter", "Zatrzymaj nagrywanie")
-        : tr(g_trayLang, "Start Recording", "Почати запис", "开始录制", "Aufnahme starten", "Démarrer", "Rozpocznij nagrywanie");
+        ? blood_tr_ptr(6, g_trayLang)
+        : blood_tr_ptr(7, g_trayLang);
     const char* s_pause = g_trayIsPaused
-        ? tr(g_trayLang, "Resume", "Продовжити", "继续", "Fortsetzen", "Reprendre", "Wznów")
-        : tr(g_trayLang, "Pause", "Пауза", "暂停", "Pause", "Pause", "Pauza");
-    const char* s_folder = tr(g_trayLang, "Open Recordings Folder", "Відкрити теку записів", "打开录制文件夹", "Aufnahmeordner öffnen", "Ouvrir le dossier", "Otwórz folder nagrań");
-    const char* s_exit = tr(g_trayLang, "Exit", "Вихід", "退出", "Beenden", "Quitter", "Wyjdź");
+        ? blood_tr_ptr(8, g_trayLang)
+        : blood_tr_ptr(9, g_trayLang);
+    const char* s_folder = blood_tr_ptr(10, g_trayLang);
+    const char* s_exit = blood_tr_ptr(11, g_trayLang);
 
     wchar_t w_buf[128];
     MultiByteToWideChar(CP_UTF8, 0, s_open, -1, w_buf, 127);
@@ -1433,12 +1165,12 @@ static void show_saved_recording_toast(const char* file_path, const char* fallba
     if (!nid.hIcon) nid.hIcon = LoadIconW(NULL, MAKEINTRESOURCEW(32512));
     wcsncpy(nid.szTip, L"LifeScreen Recorder", 127);
 
-    const char* title_utf8 = tr(lang, "Recording Saved!", "Запис збережено!", "录制已保存！", "Aufnahme gespeichert!", "Enregistrement sauvegardé !", "Nagranie zapisane!");
+    const char* title_utf8 = blood_tr_ptr(12, lang);
     char body_utf8[256];
     snprintf(body_utf8, sizeof(body_utf8), "%s (%.1f MB) - %s",
         g_toastFilename[0] ? g_toastFilename : "video",
         size_mb,
-        tr(lang, "Click to open folder", "Клікніть, щоб відкрити теку", "点击打开文件夹", "Klicken zum Öffnen", "Cliquez pour ouvrir", "Kliknij, aby otworzyć"));
+        blood_tr_ptr(13, lang));
     MultiByteToWideChar(CP_UTF8, 0, title_utf8, -1, nid.szInfoTitle, 63);
     MultiByteToWideChar(CP_UTF8, 0, body_utf8, -1, nid.szInfo, 255);
     nid.dwInfoFlags = NIIF_INFO;
@@ -1461,13 +1193,9 @@ static void parse_semver_str(const char* s, int* maj, int* min, int* pat) {
 }
 
 static int compare_semver_str(const char* a, const char* b) {
-    int a1, a2, a3, b1, b2, b3;
-    parse_semver_str(a, &a1, &a2, &a3);
-    parse_semver_str(b, &b1, &b2, &b3);
-    if (a1 != b1) return (a1 > b1) ? 1 : -1;
-    if (a2 != b2) return (a2 > b2) ? 1 : -1;
-    if (a3 != b3) return (a3 > b3) ? 1 : -1;
-    return 0;
+    if (!a) a = "";
+    if (!b) b = "";
+    return blood_ui_semver_cmp((const uint8_t*)a, strlen(a), (const uint8_t*)b, strlen(b));
 }
 
 static DWORD WINAPI update_check_thread_proc(LPVOID param) {
@@ -1727,21 +1455,15 @@ static const char* ic(const char* icon_utf8, const char* label) {
 }
 
 static ImVec4 theme_card_bg(void) {
-    if (g_uiTheme == 2) return ImVec4(1.00f, 1.00f, 1.00f, 1.00f);
-    if (g_uiTheme == 1) return ImVec4(0.09f, 0.08f, 0.16f, 1.00f);
-    return ImVec4(0.08f, 0.11f, 0.15f, 1.00f);
+    return u32_to_imvec4(blood_ui_theme_color_u32(g_uiTheme, 0));
 }
 
 static ImVec4 theme_accent_color(void) {
-    if (g_uiTheme == 2) return ImVec4(0.11f, 0.36f, 0.88f, 1.00f);
-    if (g_uiTheme == 1) return ImVec4(0.68f, 0.44f, 1.00f, 1.00f);
-    return ImVec4(0.22f, 0.72f, 1.00f, 1.00f);
+    return u32_to_imvec4(blood_ui_theme_color_u32(g_uiTheme, 1));
 }
 
 static ImVec4 theme_section_color(void) {
-    if (g_uiTheme == 2) return ImVec4(0.12f, 0.18f, 0.30f, 1.00f);
-    if (g_uiTheme == 1) return ImVec4(0.88f, 0.84f, 0.98f, 1.00f);
-    return ImVec4(0.82f, 0.88f, 0.96f, 1.00f);
+    return u32_to_imvec4(blood_ui_theme_color_u32(g_uiTheme, 2));
 }
 
 static void sync_dwm_titlebar_theme(HWND hwnd, bool dark) {
@@ -2318,11 +2040,11 @@ static bool pick_overlay_file_dialog(char* out_path, size_t max_len, HWND owner)
 
 static void render_process_audio_controls(UiState* state, int lang) {
     const char* sys_modes[3] = {
-        tr(lang, "All System Audio (Desktop Loopback)", "Весь системний звук", "全部系统声音", "Gesamter Systemton", "Tout l'audio système", "Cały dźwięk systemowy"),
-        tr(lang, "Only Target Game / App (No Discord/Browser!)", "Тільки обрана гра / програма (без Discord!)", "仅录制目标游戏/应用 (不含语音软件)", "Nur Ziel-Spiel / App", "Uniquement le jeu / l'application cible", "Tylko wybrana gra / aplikacja"),
-        tr(lang, "Exclude Selected App (Mute Discord in Video)", "Усе КРІМ обраної програми (вимкнути Discord у записі)", "排除指定应用 (录制中屏蔽语音软件)", "Ausgewählte App ausschließen", "Exclure l'application choisie", "Wyklucz wybraną aplikację")
+        blood_tr_ptr(14, lang),
+        blood_tr_ptr(15, lang),
+        blood_tr_ptr(16, lang)
     };
-    if (ImGui::Combo(tr(lang, "Capture Mode", "Режим захоплення", "捕获模式", "Aufnahmemodus", "Mode capture", "Tryb przechwytywania"), &state->sys_audio_mode, sys_modes, 3)) {
+    if (ImGui::Combo(blood_tr_ptr(17, lang), &state->sys_audio_mode, sys_modes, 3)) {
         if (state->sys_audio_mode != 0) refresh_audio_sessions();
         state->action_settings_changed = true;
     }
@@ -2332,7 +2054,7 @@ static void render_process_audio_controls(UiState* state, int lang) {
         refresh_audio_sessions();
         g_lastAudioSessionRefresh = now_t;
     }
-    const char* auto_lbl = tr(lang, "[Auto: Selected Window / Game]", "[Авто: Обране вікно / гра]", "[自动：所选窗口/游戏]", "[Auto: Gewähltes Fenster/Spiel]", "[Auto : Fenêtre / Jeu choisi]", "[Auto: Wybrane okno / gra]");
+    const char* auto_lbl = blood_tr_ptr(18, lang);
     char cur_proc_lbl[192];
     if (state->sys_target_pid == 0) {
         snprintf(cur_proc_lbl, sizeof(cur_proc_lbl), "%s", auto_lbl);
@@ -2345,7 +2067,7 @@ static void render_process_audio_controls(UiState* state, int lang) {
             }
         }
     }
-    if (ImGui::BeginCombo(tr(lang, "Target Process", "Програма", "目标进程", "Zielprozess", "Processus cible", "Proces docelowy"), cur_proc_lbl)) {
+    if (ImGui::BeginCombo(blood_tr_ptr(19, lang), cur_proc_lbl)) {
         if (ImGui::Selectable(auto_lbl, state->sys_target_pid == 0)) {
             state->sys_target_pid = 0;
             state->action_settings_changed = true;
@@ -2378,13 +2100,7 @@ static void render_camera_controls(UiState* state, int lang) {
     ImGui::PushItemWidth(col_left_w - 20.0f);
 
     if (ImGui::Checkbox(
-        tr(lang,
-            "Enable Camera / Web Overlay",
-            "Увімкнути вебкамеру / веб-оверлей",
-            "启用摄像头 / 画中画",
-            "Kamera- / Web-Overlay aktivieren",
-            "Activer l'incrustation Caméra / Web",
-            "Włącz nakładkę kamery / web"),
+        blood_tr_ptr(20, lang),
         &state->camera_enabled)) {
         state->action_settings_changed = true;
     }
@@ -2394,22 +2110,22 @@ static void render_camera_controls(UiState* state, int lang) {
     ImGui::Spacing();
 
     const char* source_types[3] = {
-        tr(lang, "Webcam (HD Physical / Virtual Camera)", "Вебкамера (HD Фізична / Віртуальна)", "摄像头 (高清物理/虚拟)", "Webcam (HD Kamera)", "Webcam (Caméra HD)", "Kamera internetowa (HD)"),
-        tr(lang, "Studio Test Pattern (OBS Card)", "Тестова таблиця студії (OBS)", "演播室测试卡 (OBS 风格)", "Studio-Testbild (OBS-Karte)", "Mire de test studio (OBS)", "Plansza testowa studia (OBS)"),
-        tr(lang, "Web URL / PNG / Animated GIF Overlay", "Веб-ресурс URL / PNG / GIF Оверлей", "网页图片 URL / PNG / GIF 动图", "Web-URL / PNG / Animiertes GIF", "URL Web / PNG / GIF animé", "Zasób Web URL / PNG / GIF")
+        blood_tr_ptr(21, lang),
+        blood_tr_ptr(22, lang),
+        blood_tr_ptr(23, lang)
     };
 
     ImGui::TextColored(theme_section_color(), "%s",
-        tr(lang, "Camera / Media Source:", "Джерело камери / медіа:", "信号源类型:", "Quelle:", "Source :", "Źródło:"));
+        blood_tr_ptr(24, lang));
     if (ImGui::Combo("##CamSourceType", &state->camera_source_type, source_types, 3)) {
         state->action_settings_changed = true;
     }
 
     if (state->camera_source_type == 0) {
-        ImGui::TextDisabled("%s", tr(lang, "Video Capture Device:", "Пристрій захоплення відео:", "视频捕获设备:", "Videoaufnahmegerät:", "Périphérique de capture vidéo :", "Urządzenie przechwytujące wideo:"));
+        ImGui::TextDisabled("%s", blood_tr_ptr(25, lang));
         const char* cur_cam = (state->camera_device_count > 0 && state->camera_device_index < state->camera_device_count)
             ? state->camera_device_names[state->camera_device_index]
-            : tr(lang, "No camera detected", "Камер не знайдено", "未检测到摄像头", "Keine Kamera erkannt", "Aucune caméra détectée", "Nie wykryto kamery");
+            : blood_tr_ptr(26, lang);
 
         float ref_btn_w = 78.0f;
         ImGui::SetNextItemWidth(col_left_w - ref_btn_w - 28.0f);
@@ -2424,13 +2140,13 @@ static void render_camera_controls(UiState* state, int lang) {
             ImGui::EndCombo();
         }
         ImGui::SameLine();
-        if (ImGui::Button(tr(lang, "Refresh", "Оновити", "刷新", "Aktualis.", "Actualiser", "Odśwież"), ImVec2(ref_btn_w, 24.0f))) {
+        if (ImGui::Button(blood_tr_ptr(27, lang), ImVec2(ref_btn_w, 24.0f))) {
             camera_engine_refresh_devices();
             state->camera_device_names = camera_engine_get_device_names();
             state->camera_device_count = camera_engine_get_device_count();
         }
     } else if (state->camera_source_type == 2) {
-        ImGui::TextDisabled("%s", tr(lang, "HTTP(S) Image/MJPEG URL or Local PNG/GIF Path:", "HTTP(S) URL (картинка/MJPEG-камера) або локальний PNG/GIF:", "HTTP(S) 图片/MJPEG 地址或本地 PNG/GIF 路径:", "HTTP(S)-URL oder lokaler PNG/GIF-Pfad:", "URL HTTP(S) ou fichier PNG/GIF local :", "URL HTTP(S) lub lokalny plik PNG/GIF:"));
+        ImGui::TextDisabled("%s", blood_tr_ptr(28, lang));
         float browse_w = 68.0f;
         float reload_w = 68.0f;
         ImGui::SetNextItemWidth(col_left_w - browse_w - reload_w - 36.0f);
@@ -2439,14 +2155,14 @@ static void render_camera_controls(UiState* state, int lang) {
             state->action_settings_changed = true;
         }
         ImGui::SameLine();
-        if (ImGui::Button(tr(lang, "File...", "Файл...", "文件...", "Datei...", "Fichier...", "Plik..."), ImVec2(browse_w, 24.0f))) {
+        if (ImGui::Button(blood_tr_ptr(29, lang), ImVec2(browse_w, 24.0f))) {
             if (pick_overlay_file_dialog(state->camera_web_url, sizeof(state->camera_web_url), g_hWnd)) {
                 camera_engine_reload_web();
                 state->action_settings_changed = true;
             }
         }
         ImGui::SameLine();
-        if (ImGui::Button(tr(lang, "Reload", "Оновити", "重载", "Laden", "Recharger", "Przeładuj"), ImVec2(reload_w, 24.0f))) {
+        if (ImGui::Button(blood_tr_ptr(30, lang), ImVec2(reload_w, 24.0f))) {
             camera_engine_reload_web();
         }
     }
@@ -2456,7 +2172,7 @@ static void render_camera_controls(UiState* state, int lang) {
     ImGui::Spacing();
 
     ImGui::TextColored(theme_section_color(), "%s",
-        tr(lang, "Position (Snap or Drag on Live Preview):", "Розташування (Швидкі кнопки або тягни мишкою у Перегляді):", "位置 (快捷对齐或在实时预览中鼠标拖动):", "Position (Schnellwahl oder in Vorschau ziehen):", "Position (Grille rapide ou glisser dans l'aperçu) :", "Pozycja (Siatka lub przeciągnij myszką w Podglądzie):"));
+        blood_tr_ptr(31, lang));
 
     const int grid_map[3][3] = {
         { 3, 5, 2 },
@@ -2487,15 +2203,15 @@ static void render_camera_controls(UiState* state, int lang) {
     }
 
     const char* pos_names[9] = {
-        tr(lang, "Bottom-Right (Standard OBS)", "Знизу праворуч (Стандарт OBS)", "右下角 (OBS 标准)", "Unten rechts (Standard-OBS)", "En bas à droite (Standard OBS)", "W prawym dolnym rogu (Standard OBS)"),
-        tr(lang, "Bottom-Left", "Знизу ліворуч", "左下角", "Unten links", "En bas à gauche", "W lewym dolnym rogu"),
-        tr(lang, "Top-Right", "Зверху праворуч", "右上角", "Oben rechts", "En haut à droite", "W prawym górnym rogu"),
-        tr(lang, "Top-Left", "Зверху ліворуч", "左上角", "Oben links", "En haut à gauche", "W lewym górnym rogu"),
-        tr(lang, "Bottom-Center", "Знизу по центру", "底部居中", "Unten zentriert", "En bas au centre", "Na dole na środku"),
-        tr(lang, "Top-Center", "Зверху по центру", "顶部居中", "Oben zentriert", "En haut au centre", "Na górze na środku"),
-        tr(lang, "Center-Left", "По центру ліворуч", "左侧居中", "Links zentriert", "À gauche au centre", "Po lewej na środku"),
-        tr(lang, "Center-Right", "По центру праворуч", "右侧居中", "Rechts zentriert", "À droite au centre", "Po prawej na środku"),
-        tr(lang, "Custom / Mouse Drag (X/Y)", "Власна позиція / Мишкою (X/Y)", "自定义位置 / 鼠标拖动 (X/Y)", "Benutzerdefiniert / Maus (X/Y)", "Personnalisé / Souris (X/Y)", "Własna pozycja / Myszką (X/Y)")
+        blood_tr_ptr(32, lang),
+        blood_tr_ptr(33, lang),
+        blood_tr_ptr(34, lang),
+        blood_tr_ptr(35, lang),
+        blood_tr_ptr(36, lang),
+        blood_tr_ptr(37, lang),
+        blood_tr_ptr(38, lang),
+        blood_tr_ptr(39, lang),
+        blood_tr_ptr(40, lang)
     };
 
     if (ImGui::Combo("##CamPosition", &state->camera_position, pos_names, 9)) {
@@ -2505,56 +2221,56 @@ static void render_camera_controls(UiState* state, int lang) {
     if (state->camera_position == 8) {
         int px = (int)(state->camera_pos_x * 100.0f + 0.5f);
         int py = (int)(state->camera_pos_y * 100.0f + 0.5f);
-        if (ImGui::SliderInt(tr(lang, "Horizontal X (%)", "По горизонталі X (%)", "水平位置 X (%)", "Horizontale Position X (%)", "Position horizontale X (%)", "Pozioma pozycja X (%)"), &px, 0, 100, "%d%%")) {
+        if (ImGui::SliderInt(blood_tr_ptr(41, lang), &px, 0, 100, "%d%%")) {
             state->camera_pos_x = (float)px / 100.0f;
             state->action_settings_changed = true;
         }
-        if (ImGui::SliderInt(tr(lang, "Vertical Y (%)", "По вертикалі Y (%)", "垂直位置 Y (%)", "Vertikale Position Y (%)", "Position verticale Y (%)", "Pionowa pozycja Y (%)"), &py, 0, 100, "%d%%")) {
+        if (ImGui::SliderInt(blood_tr_ptr(42, lang), &py, 0, 100, "%d%%")) {
             state->camera_pos_y = (float)py / 100.0f;
             state->action_settings_changed = true;
         }
     } else {
-        if (ImGui::SliderInt(tr(lang, "Edge Margin (px)", "Відступ від краю (px)", "边缘边距 (像素)", "Randabstand (px)", "Marge du bord (px)", "Margines od krawędzi (px)"), &state->camera_margin_px, 0, 80, "%d px")) {
+        if (ImGui::SliderInt(blood_tr_ptr(43, lang), &state->camera_margin_px, 0, 80, "%d px")) {
             state->action_settings_changed = true;
         }
     }
 
     int size_pct = (int)(state->camera_size_pct * 100.0f + 0.5f);
-    if (ImGui::SliderInt(tr(lang, "Overlay Size (% of screen)", "Розмір оверлею (% від екрана)", "画中画尺寸 (% 屏幕宽度)", "Overlay-Größe (% des Bildschirms)", "Taille de l'incrustation (% de l'écran)", "Rozmiar nakładki (% ekranu)"), &size_pct, 8, 65, "%d%%")) {
+    if (ImGui::SliderInt(blood_tr_ptr(44, lang), &size_pct, 8, 65, "%d%%")) {
         state->camera_size_pct = (float)size_pct / 100.0f;
         state->action_settings_changed = true;
     }
 
     const char* shapes[3] = {
-        tr(lang, "Rectangle (Standard)", "Прямокутник (Стандарт)", "矩形 (标准)", "Rechteck (Standard)", "Rectangle (Standard)", "Prostokąt (Standard)"),
-        tr(lang, "Rounded Corners", "Закруглені кути", "圆角矩形", "Abgerundete Ecken", "Coins arrondis", "Zaokrąglone rogi"),
-        tr(lang, "Circle / Streamer Facecam", "Коло (Фейскам стримера)", "圆形 (主播面部摄像头)", "Kreis (Streamer-Facecam)", "Cercle (Facecam de streamer)", "Koło (Kamera twarzy streamera)")
+        blood_tr_ptr(45, lang),
+        blood_tr_ptr(46, lang),
+        blood_tr_ptr(47, lang)
     };
 
     ImGui::TextColored(theme_section_color(), "%s",
-        tr(lang, "Shape & Border:", "Форма та Рамка:", "形状与边框:", "Form & Rahmen:", "Forme & Bordure :", "Kształt i Ramka:"));
+        blood_tr_ptr(48, lang));
     if (ImGui::Combo("##CamShape", &state->camera_shape, shapes, 3)) {
         state->action_settings_changed = true;
     }
 
     if (state->camera_shape == 1) {
-        if (ImGui::SliderFloat(tr(lang, "Corner Radius (px)", "Радіус кутів (px)", "圆角半径 (像素)", "Eckenradius (px)", "Rayon des coins (px)", "Promień rogów (px)"), &state->camera_corner_radius, 4.0f, 48.0f, "%.0f px")) {
+        if (ImGui::SliderFloat(blood_tr_ptr(49, lang), &state->camera_corner_radius, 4.0f, 48.0f, "%.0f px")) {
             state->action_settings_changed = true;
         }
     }
 
-    if (ImGui::SliderFloat(tr(lang, "Border Thickness (px)", "Товщина рамки (px)", "边框粗细 (像素)", "Rahmenstärke (px)", "Épaisseur de bordure (px)", "Grubość ramki (px)"), &state->camera_border_thickness, 0.0f, 10.0f, "%.0f px")) {
+    if (ImGui::SliderFloat(blood_tr_ptr(50, lang), &state->camera_border_thickness, 0.0f, 10.0f, "%.0f px")) {
         state->action_settings_changed = true;
     }
 
     const char* border_colors[7] = {
-        tr(lang, "Cyan (#0EA5E9) [LifeScreen]", "Блакитний (#0EA5E9) [LifeScreen]", "青色 (#0EA5E9) [LifeScreen]", "Cyan (#0EA5E9) [LifeScreen]", "Cyan (#0EA5E9) [LifeScreen]", "Błękitny (#0EA5E9) [LifeScreen]"),
-        tr(lang, "Purple (#A855F7)", "Фіолетовий (#A855F7)", "紫色 (#A855F7)", "Lila (#A855F7)", "Violet (#A855F7)", "Fioletowy (#A855F7)"),
-        tr(lang, "Green (#10B981)", "Смарагдовий (#10B981)", "绿色 (#10B981)", "Grün (#10B981)", "Vert (#10B981)", "Zielony (#10B981)"),
-        tr(lang, "White (#FFFFFF)", "Білий (#FFFFFF)", "白色 (#FFFFFF)", "Weiß (#FFFFFF)", "Blanc (#FFFFFF)", "Biały (#FFFFFF)"),
-        tr(lang, "Red (#EF4444)", "Червоний (#EF4444)", "红色 (#EF4444)", "Rot (#EF4444)", "Rouge (#EF4444)", "Czerwony (#EF4444)"),
-        tr(lang, "Gold (#F59E0B)", "Золотий (#F59E0B)", "金色 (#F59E0B)", "Gold (#F59E0B)", "Or (#F59E0B)", "Złoty (#F59E0B)"),
-        tr(lang, "Transparent / None", "Прозорий / Без рамки", "无边框", "Transparent / Kein", "Transparent / Aucun", "Przezroczysty / Brak")
+        blood_tr_ptr(51, lang),
+        blood_tr_ptr(52, lang),
+        blood_tr_ptr(53, lang),
+        blood_tr_ptr(54, lang),
+        blood_tr_ptr(55, lang),
+        blood_tr_ptr(56, lang),
+        blood_tr_ptr(57, lang)
     };
     const uint32_t border_col_values[7] = {
         0x0EA5E9FF, 0xA855F7FF, 0x10B981FF, 0xFFFFFFFF, 0xEF4444FF, 0xF59E0BFF, 0x00000000
@@ -2567,26 +2283,26 @@ static void render_camera_controls(UiState* state, int lang) {
             break;
         }
     }
-    if (ImGui::Combo(tr(lang, "Border Color", "Колір рамки", "边框颜色", "Rahmenfarbe", "Couleur de bordure", "Kolor ramki"), &current_col_idx, border_colors, 7)) {
+    if (ImGui::Combo(blood_tr_ptr(58, lang), &current_col_idx, border_colors, 7)) {
         state->camera_border_color = border_col_values[current_col_idx];
         state->action_settings_changed = true;
     }
 
     int op_pct = (int)(state->camera_opacity * 100.0f + 0.5f);
-    if (ImGui::SliderInt(tr(lang, "Opacity (%)", "Прозорість (%)", "不透明度 (%)", "Deckkraft (%)", "Opacité (%)", "Przezroczystość (%)"), &op_pct, 15, 100, "%d%%")) {
+    if (ImGui::SliderInt(blood_tr_ptr(59, lang), &op_pct, 15, 100, "%d%%")) {
         state->camera_opacity = (float)op_pct / 100.0f;
         state->action_settings_changed = true;
     }
 
-    if (ImGui::Checkbox(tr(lang, "Mirror X", "Дзеркало X", "水平镜像", "Spiegeln X", "Miroir X", "Lustro X"), &state->camera_mirror)) {
+    if (ImGui::Checkbox(blood_tr_ptr(60, lang), &state->camera_mirror)) {
         state->action_settings_changed = true;
     }
     ImGui::SameLine();
-    if (ImGui::Checkbox(tr(lang, "Flip Y", "Переворот Y", "垂直翻转", "Spiegeln Y", "Miroir Y", "Obrót Y"), &state->camera_flip_vertical)) {
+    if (ImGui::Checkbox(blood_tr_ptr(61, lang), &state->camera_flip_vertical)) {
         state->action_settings_changed = true;
     }
     ImGui::SameLine();
-    if (ImGui::Checkbox(tr(lang, "Neon Glow", "Неонове світіння", "霓虹发光", "Neon-Leuchten", "Lueur néon", "Poświata"), &state->camera_glow)) {
+    if (ImGui::Checkbox(blood_tr_ptr(62, lang), &state->camera_glow)) {
         state->action_settings_changed = true;
     }
 
@@ -2595,57 +2311,57 @@ static void render_camera_controls(UiState* state, int lang) {
     ImGui::Spacing();
 
     ImGui::TextColored(ImVec4(0.35f, 0.88f, 0.55f, 1.00f), "%s",
-        tr(lang, "Quality Enhancer & Studio Filters:", "Покращення якості камери та фільтри:", "画质增强与演播室滤镜:", "Qualitätsverbesserung & Filter:", "Amélioration qualité & Filtres :", "Poprawa jakości kamery i filtry:"));
+        blood_tr_ptr(63, lang));
 
     const char* color_presets[6] = {
-        tr(lang, "Natural (True Color)", "Натуральний (Природні кольори)", "自然原色", "Natürlich", "Naturel", "Naturalny"),
-        tr(lang, "Warm Studio (Golden Skin)", "Тепла студія (М'який тон)", "暖调演播室", "Warmes Studio", "Studio chaud", "Ciepłe studio"),
-        tr(lang, "Cool Cyber (Cyan Boost)", "Холодний кіберпанк", "冷调赛博", "Kühles Cyber", "Cyber froid", "Chłodny cyber"),
-        tr(lang, "Cinema High-Contrast", "Кіноконтраст (Насичений)", "电影高对比", "Kino-Kontrast", "Cinéma contrasté", "Kinowy kontrast"),
-        tr(lang, "Noir B&W (Monochrome)", "Чорно-білий нуар", "黑白电影", "Schwarz-Weiß", "Noir & Blanc", "Czarno-biały"),
-        tr(lang, "Vintage Sepia", "Вінтажна сепія", "复古怀旧", "Vintage-Sepia", "Sépia vintage", "Sepia vintage")
+        blood_tr_ptr(64, lang),
+        blood_tr_ptr(65, lang),
+        blood_tr_ptr(66, lang),
+        blood_tr_ptr(67, lang),
+        blood_tr_ptr(68, lang),
+        blood_tr_ptr(69, lang)
     };
-    if (ImGui::Combo(tr(lang, "Color Filter", "Кольоровий фільтр", "色彩滤镜", "Farbfilter", "Filtre couleur", "Filtr koloru"), &state->camera_color_filter, color_presets, 6)) {
+    if (ImGui::Combo(blood_tr_ptr(70, lang), &state->camera_color_filter, color_presets, 6)) {
         state->action_settings_changed = true;
     }
 
     int sharp_pct = (int)(state->camera_sharpness * 100.0f + 0.5f);
-    if (ImGui::SliderInt(tr(lang, "HD Sharpness", "Чіткість / Різкість HD", "高清锐化", "HD-Schärfe", "Netteté HD", "Ostrość HD"), &sharp_pct, 0, 100, "%d%%")) {
+    if (ImGui::SliderInt(blood_tr_ptr(71, lang), &sharp_pct, 0, 100, "%d%%")) {
         state->camera_sharpness = (float)sharp_pct / 100.0f;
         state->action_settings_changed = true;
     }
 
     int denoise_pct = (int)(state->camera_denoise * 100.0f + 0.5f);
-    if (ImGui::SliderInt(tr(lang, "Low-Light Denoise", "Зменшення шуму в темряві", "暗光降噪", "Rauschminderung", "Débruitage basse lumière", "Odszumianie kamery"), &denoise_pct, 0, 100, "%d%%")) {
+    if (ImGui::SliderInt(blood_tr_ptr(72, lang), &denoise_pct, 0, 100, "%d%%")) {
         state->camera_denoise = (float)denoise_pct / 100.0f;
         state->action_settings_changed = true;
     }
 
     int bri_pct = (int)(state->camera_brightness * 100.0f + (state->camera_brightness >= 0 ? 0.5f : -0.5f));
-    if (ImGui::SliderInt(tr(lang, "Brightness", "Яскравість", "亮度", "Helligkeit", "Luminosité", "Jasność"), &bri_pct, -50, 50, "%+d%%")) {
+    if (ImGui::SliderInt(blood_tr_ptr(73, lang), &bri_pct, -50, 50, "%+d%%")) {
         state->camera_brightness = (float)bri_pct / 100.0f;
         state->action_settings_changed = true;
     }
 
     int con_pct = (int)(state->camera_contrast * 100.0f + 0.5f);
-    if (ImGui::SliderInt(tr(lang, "Contrast", "Контрастність", "对比度", "Kontrast", "Contraste", "Kontrast"), &con_pct, 50, 180, "%d%%")) {
+    if (ImGui::SliderInt(blood_tr_ptr(74, lang), &con_pct, 50, 180, "%d%%")) {
         state->camera_contrast = (float)con_pct / 100.0f;
         state->action_settings_changed = true;
     }
 
     int sat_pct = (int)(state->camera_saturation * 100.0f + 0.5f);
-    if (ImGui::SliderInt(tr(lang, "Saturation", "Насиченість", "饱和度", "Sättigung", "Saturation", "Nasycenie"), &sat_pct, 0, 200, "%d%%")) {
+    if (ImGui::SliderInt(blood_tr_ptr(75, lang), &sat_pct, 0, 200, "%d%%")) {
         state->camera_saturation = (float)sat_pct / 100.0f;
         state->action_settings_changed = true;
     }
 
     int vig_pct = (int)(state->camera_vignette * 100.0f + 0.5f);
-    if (ImGui::SliderInt(tr(lang, "Vignette", "Віньєтка", "暗角", "Vignette", "Vignette", "Winieta"), &vig_pct, 0, 100, "%d%%")) {
+    if (ImGui::SliderInt(blood_tr_ptr(76, lang), &vig_pct, 0, 100, "%d%%")) {
         state->camera_vignette = (float)vig_pct / 100.0f;
         state->action_settings_changed = true;
     }
 
-    if (ImGui::SmallButton(tr(lang, "Reset Camera Filters", "Скинути фільтри камери", "重置滤镜", "Filter zurücksetzen", "Réinitialiser filtres", "Resetuj filtry"))) {
+    if (ImGui::SmallButton(blood_tr_ptr(77, lang))) {
         state->camera_color_filter = 0;
         state->camera_sharpness = 0.25f;
         state->camera_denoise = 0.25f;
@@ -2657,7 +2373,7 @@ static void render_camera_controls(UiState* state, int lang) {
     }
 
     if (ImGui::Checkbox(
-        tr(lang, "Chroma Key (Green Screen Removal)", "Хромакей (Видалення фону)", "绿幕抠图 (色度键)", "Chroma-Key (Hintergrund entfernen)", "Chroma Key (Fond vert)", "Chroma Key (Usuwanie tła)"),
+        blood_tr_ptr(78, lang),
         &state->camera_chroma_key)) {
         state->action_settings_changed = true;
     }
@@ -2665,16 +2381,16 @@ static void render_camera_controls(UiState* state, int lang) {
     if (state->camera_chroma_key) {
         int ch_idx = (state->camera_chroma_color == 0x0000FF) ? 1 : ((state->camera_chroma_color == 0xFF00FF) ? 2 : 0);
         const char* ch_cols[3] = {
-            tr(lang, "Green Screen (#00FF00)", "Зелений фон (#00FF00)", "绿幕 (#00FF00)", "Grün (#00FF00)", "Vert (#00FF00)", "Zielony (#00FF00)"),
-            tr(lang, "Blue Screen (#0000FF)", "Синій фон (#0000FF)", "蓝幕 (#0000FF)", "Blau (#0000FF)", "Bleu (#0000FF)", "Niebieski (#0000FF)"),
-            tr(lang, "Magenta (#FF00FF)", "Пурпурний (#FF00FF)", "品红 (#FF00FF)", "Magenta (#FF00FF)", "Magenta (#FF00FF)", "Magenta (#FF00FF)")
+            blood_tr_ptr(79, lang),
+            blood_tr_ptr(80, lang),
+            blood_tr_ptr(81, lang)
         };
-        if (ImGui::Combo(tr(lang, "Key Color", "Колір фону", "抠图颜色", "Key-Farbe", "Couleur clé", "Kolor tła"), &ch_idx, ch_cols, 3)) {
+        if (ImGui::Combo(blood_tr_ptr(82, lang), &ch_idx, ch_cols, 3)) {
             state->camera_chroma_color = (ch_idx == 1) ? 0x0000FF : ((ch_idx == 2) ? 0xFF00FF : 0x00FF00);
             state->action_settings_changed = true;
         }
         int sim_pct = (int)(state->camera_chroma_sim * 100.0f + 0.5f);
-        if (ImGui::SliderInt(tr(lang, "Similarity (%)", "Чутливість (%)", "相似度 (%)", "Ähnlichkeit (%)", "Similitude (%)", "Podobieństwo (%)"), &sim_pct, 5, 80, "%d%%")) {
+        if (ImGui::SliderInt(blood_tr_ptr(83, lang), &sim_pct, 5, 80, "%d%%")) {
             state->camera_chroma_sim = (float)sim_pct / 100.0f;
             state->action_settings_changed = true;
         }
@@ -2687,7 +2403,7 @@ static void render_camera_controls(UiState* state, int lang) {
         ImGui::SameLine();
         ImGui::BeginGroup();
         ImGui::TextColored(ImVec4(0.24f, 0.66f, 1.00f, 1.00f), "%s",
-            tr(lang, "LIVE CAMERA PREVIEW", "ЖИВИЙ ПЕРЕГЛЯД КАМЕРИ", "实时摄像头预览", "LIVE-KAMERAVORSCHAU", "APERÇU CAMÉRA EN DIRECT", "PODGLĄD KAMERY NA ŻYWO"));
+            blood_tr_ptr(84, lang));
         ImGui::Spacing();
 
         void* cam_srv = NULL;
@@ -2731,7 +2447,7 @@ static void render_camera_controls(UiState* state, int lang) {
                 dl->AddRect(ImVec2(off_x, off_y), ImVec2(off_x + dr_w, off_y + dr_h), b_col, rad, 0, state->camera_border_thickness);
             }
         } else {
-            const char* off_text = tr(lang, "Enable overlay above to start live feed", "Увімкніть оверлей вище для запуску потоку", "勾选上方开关以启动画面", "Overlay oben aktivieren", "Activez l'incrustation ci-dessus", "Włącz nakładkę powyżej, aby uruchomić");
+            const char* off_text = blood_tr_ptr(85, lang);
             ImVec2 txt_sz = ImGui::CalcTextSize(off_text);
             dl->AddText(ImVec2(p_pos.x + (p_box_w - txt_sz.x) * 0.5f, p_pos.y + (p_box_h - txt_sz.y) * 0.5f), 0xFF64748B, off_text);
         }
@@ -2741,16 +2457,10 @@ static void render_camera_controls(UiState* state, int lang) {
 
         if (cam_w > 0 && cam_h > 0) {
             ImGui::TextColored(ImVec4(0.14f, 0.78f, 0.44f, 1.00f), "%s: %dx%d",
-                tr(lang, "Active Feed", "Активний потік", "活动信号", "Aktiver Feed", "Flux actif", "Aktywny strumień"), cam_w, cam_h);
+                blood_tr_ptr(86, lang), cam_w, cam_h);
         }
         ImGui::TextWrapped("%s",
-            tr(lang,
-                "Tip: Open the 'Live Preview' tab to drag and resize the webcam directly with your mouse!",
-                "Порада: Відкрий вкладку «Перегляд (Live)», щоб вільно перетягувати і змінювати розмір камери прямо мишкою!",
-                "提示：打开“实时预览”标签页即可直接用鼠标拖动和缩放摄像头！",
-                "Tipp: Im Tab 'Live-Vorschau' können Sie die Kamera direkt mit der Maus verschieben und skalieren!",
-                "Astuce : Ouvrez l'onglet 'Aperçu (Live)' pour déplacer et redimensionner la caméra à la souris !",
-                "Wskazówka: Otwórz kartę 'Podgląd (Live)', aby przeciągać i zmieniać rozmiar kamery myszką!"));
+            blood_tr_ptr(87, lang));
 
         ImGui::EndGroup();
     }
@@ -2905,43 +2615,19 @@ void imgui_window_render_ui(UiState* state) {
 
     if (g_lastUiState != state->state) {
         if (state->state == 2 && g_lastUiState != 3) {
-            add_ui_log(tr(lang,
-                "[REC] Video recording started (Zero-Copy GPU Pipeline)!",
-                "[REC] Запис відео розпочато (Zero-Copy GPU Pipeline)!",
-                "[REC] 视频录制已开始 (Zero-Copy GPU 管线)！",
-                "[REC] Videoaufnahme gestartet (Zero-Copy GPU Pipeline)!",
-                "[REC] Enregistrement vidéo démarré (Pipeline GPU Zero-Copy) !",
-                "[REC] Nagrywanie wideo rozpoczęte (Zero-Copy GPU Pipeline)!"),
+            add_ui_log(blood_tr_ptr(88, lang),
                 ImVec4(1.0f, 0.35f, 0.35f, 1.0f));
         } else if (state->state == 3) {
-            add_ui_log(tr(lang,
-                "[PAUSE] Recording paused.",
-                "[PAUSE] Запис тимчасово призупинено.",
-                "[PAUSE] 录制已暂停。",
-                "[PAUSE] Aufnahme pausiert.",
-                "[PAUSE] Enregistrement en pause.",
-                "[PAUSE] Nagrywanie wstrzymane."),
+            add_ui_log(blood_tr_ptr(89, lang),
                 ImVec4(1.0f, 0.7f, 0.2f, 1.0f));
         } else if (state->state == 2 && g_lastUiState == 3) {
-            add_ui_log(tr(lang,
-                "[RESUME] Recording resumed.",
-                "[RESUME] Запис відновлено.",
-                "[RESUME] 录制已继续。",
-                "[RESUME] Aufnahme fortgesetzt.",
-                "[RESUME] Enregistrement repris.",
-                "[RESUME] Nagrywanie wznowione."),
+            add_ui_log(blood_tr_ptr(90, lang),
                 ImVec4(0.3f, 0.85f, 0.45f, 1.0f));
         } else if (state->state == 0 && (g_lastUiState == 2 || g_lastUiState == 3)) {
             double saved_mb = (double)state->file_bytes / (1024.0 * 1024.0);
             char stop_msg[256];
             snprintf(stop_msg, sizeof(stop_msg),
-                tr(lang,
-                    "[STOP] Recording saved successfully! Size: %.1f MB",
-                    "[STOP] Запис успішно збережено! Розмір: %.1f MB",
-                    "[STOP] 录制已成功保存！大小: %.1f MB",
-                    "[STOP] Aufnahme erfolgreich gespeichert! Größe: %.1f MB",
-                    "[STOP] Enregistrement sauvegardé ! Taille : %.1f MB",
-                    "[STOP] Nagranie zapisane pomyślnie! Rozmiar: %.1f MB"),
+                blood_tr_ptr(91, lang),
                 saved_mb);
             add_ui_log(stop_msg, ImVec4(0.3f, 0.85f, 0.45f, 1.0f));
             show_saved_recording_toast(state->last_recorded_path, state->output_dir, saved_mb, lang);
@@ -2977,7 +2663,7 @@ void imgui_window_render_ui(UiState* state) {
         LONG u_pct = InterlockedCompareExchange(&g_updateProgressPct, 0, 0);
         if (u_st == 3) {
             char up_lbl[64];
-            snprintf(up_lbl, sizeof(up_lbl), "%s v%s", tr(lang, "Update", "Оновити", "更新", "Update", "MàJ", "Aktualizuj"), g_latestVersion);
+            snprintf(up_lbl, sizeof(up_lbl), "%s v%s", blood_tr_ptr(92, lang), g_latestVersion);
             ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.12f, 0.62f, 0.36f, 1.00f));
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.16f, 0.74f, 0.44f, 1.00f));
             ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
@@ -2986,11 +2672,11 @@ void imgui_window_render_ui(UiState* state) {
             }
             ImGui::PopStyleColor(3);
             if (ImGui::IsItemHovered()) {
-                ImGui::SetTooltip("%s: v%s", tr(lang, "New version available on GitHub", "Доступна нова версія на GitHub", "GitHub 有新版本可用", "Neue Version auf GitHub verfügbar", "Nouvelle version disponible sur GitHub", "Nowa wersja dostępna na GitHub"), g_latestVersion);
+                ImGui::SetTooltip("%s: v%s", blood_tr_ptr(93, lang), g_latestVersion);
             }
         } else if (u_st == 4) {
             char dl_lbl[48];
-            snprintf(dl_lbl, sizeof(dl_lbl), "%s %ld%%", tr(lang, "Updating", "Оновлення", "下载中", "Lade", "Téléch.", "Pobier."), (long)u_pct);
+            snprintf(dl_lbl, sizeof(dl_lbl), "%s %ld%%", blood_tr_ptr(94, lang), (long)u_pct);
             ImGui::SmallButton(dl_lbl);
         } else if (u_st == 2 && g_latestVersion[0] != '\0') {
             char ok_lbl[48];
@@ -2999,37 +2685,31 @@ void imgui_window_render_ui(UiState* state) {
                 start_update_check();
             }
             if (ImGui::IsItemHovered()) {
-                ImGui::SetTooltip("%s (v%s)", tr(lang, "Latest version installed. Click to recheck", "Встановлено останню версію. Клікніть для перевірки", "已是最新版本，点击重新检查", "Aktuellste Version installiert. Klicken zum Prüfen", "Dernière version installée. Cliquer pour vérifier", "Zainstalowano najnowszą wersję. Kliknij, aby sprawdzić"), g_latestVersion);
+                ImGui::SetTooltip("%s (v%s)", blood_tr_ptr(95, lang), g_latestVersion);
             }
         } else if (u_st == 1) {
             ImGui::TextDisabled("...");
         } else {
-            if (ImGui::SmallButton(ic("\xEE\x9C\xAC", tr(lang, "Update", "Оновити", "检查更新", "Update", "MàJ", "Aktualizuj")))) {
+            if (ImGui::SmallButton(ic("\xEE\x9C\xAC", blood_tr_ptr(96, lang)))) {
                 start_update_check();
             }
         }
         ImGui::SameLine();
-        ImGui::TextDisabled("%s", tr(lang,
-            "| Zero-Copy GPU Engine",
-            "| Zero-Copy GPU Рушій",
-            "| 零拷贝 GPU 引擎",
-            "| Zero-Copy GPU Engine",
-            "| Moteur GPU Zero-Copy",
-            "| Silnik Zero-Copy GPU"));
+        ImGui::TextDisabled("%s", blood_tr_ptr(97, lang));
 
         const char* status_badge_text = is_recording
             ? (state->state == 3
-                ? tr(lang, "PAUSED", "ПАУЗА", "已暂停", "PAUSIERT", "PAUSE", "PAUZA")
-                : tr(lang, "RECORDING", "ЗАПИС", "正在录制", "AUFNAHME", "ENREG.", "NAGRYWANIE"))
-            : tr(lang, "READY", "ГОТОВИЙ", "就绪", "BEREIT", "PRÊT", "GOTOWY");
+                ? blood_tr_ptr(98, lang)
+                : blood_tr_ptr(99, lang))
+            : blood_tr_ptr(100, lang);
         ImVec4 status_badge_col = is_recording
             ? (state->state == 3 ? ImVec4(0.96f, 0.70f, 0.15f, 1.0f) : ImVec4(0.96f, 0.25f, 0.30f, 1.0f))
             : ImVec4(0.16f, 0.78f, 0.44f, 1.0f);
 
         const char* theme_names[3] = {
-            tr(lang, "Dark", "Темна", "深色", "Dunkel", "Sombre", "Ciemny"),
-            tr(lang, "Violet", "Фіолет", "紫夜", "Violett", "Violet", "Fiolet"),
-            tr(lang, "Light", "Світла", "浅色", "Hell", "Clair", "Jasny")
+            blood_tr_ptr(101, lang),
+            blood_tr_ptr(102, lang),
+            blood_tr_ptr(103, lang)
         };
         const char* theme_btn_lbl = ic("\xEE\x9E\x90", theme_names[g_uiTheme]);
         ImVec2 theme_sz = ImGui::CalcTextSize(theme_btn_lbl);
@@ -3065,7 +2745,7 @@ void imgui_window_render_ui(UiState* state) {
     ImGui::Spacing();
 
     if (ImGui::BeginTabBar("MainTabBar")) {
-        if (ImGui::BeginTabItem(ic("\xEE\x9F\x88", tr(lang, "Recorder", "Головна", "录制主页", "Aufnahme", "Enregistreur", "Nagrywanie")))) {
+        if (ImGui::BeginTabItem(ic("\xEE\x9F\x88", blood_tr_ptr(104, lang)))) {
             ImGui::Spacing();
 
             float total_w = ImGui::GetContentRegionAvail().x;
@@ -3092,20 +2772,14 @@ void imgui_window_render_ui(UiState* state) {
             {
                 float s_inner_w = ImGui::GetContentRegionAvail().x;
                 ImGui::TextColored(ImVec4(0.24f, 0.66f, 1.00f, 1.00f), "%s",
-                    tr(lang,
-                        "1. VIDEO SOURCE & DISPLAY",
-                        "1. ДЖЕРЕЛО ВІДЕО ТА ДИСПЛЕЙ",
-                        "1. 视频源与显示器",
-                        "1. VIDEOQUELLE & BILDSCHIRM",
-                        "1. SOURCE VIDÉO & ÉCRAN",
-                        "1. ŹRÓDŁO WIDEO I EKRAN"));
+                    blood_tr_ptr(105, lang));
                 float hdr_cam_btn_w = 114.0f;
                 ImGui::SameLine(s_inner_w - hdr_cam_btn_w + 14.0f);
                 ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8.0f, 3.0f));
                 if (state->camera_enabled) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.14f, 0.58f, 0.34f, 1.00f));
                 else ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.14f, 0.34f, 0.58f, 1.00f));
                 ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.98f, 0.99f, 1.00f, 1.00f));
-                if (ImGui::Button(ic("\xEE\x9C\xA2", tr(lang, "Webcam##Hdr", "Камера##Hdr", "摄像头##Hdr", "Webcam##Hdr", "Caméra##Hdr", "Kamera##Hdr")), ImVec2(hdr_cam_btn_w, 26))) {
+                if (ImGui::Button(ic("\xEE\x9C\xA2", blood_tr_ptr(106, lang)), ImVec2(hdr_cam_btn_w, 26))) {
                     g_showCameraOverlayPopup = true;
                 }
                 ImGui::PopStyleColor(2);
@@ -3119,27 +2793,27 @@ void imgui_window_render_ui(UiState* state) {
                 float btn_w = (s_inner_w - spacing_x * 2.0f) / 3.0f;
                 float btn_h = (h_row1 > 270.0f) ? 36.0f : 32.0f;
                 if (is_screen) { ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.14f, 0.50f, 0.92f, 1.00f)); ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1)); }
-                if (ImGui::Button(ic("\xEE\x9F\xB4", tr(lang, "Screen", "Екран", "屏幕", "Bildschirm", "Écran", "Ekran")), ImVec2(btn_w, btn_h))) state->capture_type = 0;
+                if (ImGui::Button(ic("\xEE\x9F\xB4", blood_tr_ptr(107, lang)), ImVec2(btn_w, btn_h))) state->capture_type = 0;
                 if (is_screen) ImGui::PopStyleColor(2);
 
                 ImGui::SameLine();
                 if (is_window) { ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.14f, 0.50f, 0.92f, 1.00f)); ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1)); }
-                if (ImGui::Button(ic("\xEE\x9C\xB7", tr(lang, "Window", "Вікно", "窗口", "Fenster", "Fenêtre", "Okno")), ImVec2(btn_w, btn_h))) state->capture_type = 1;
+                if (ImGui::Button(ic("\xEE\x9C\xB7", blood_tr_ptr(108, lang)), ImVec2(btn_w, btn_h))) state->capture_type = 1;
                 if (is_window) ImGui::PopStyleColor(2);
 
                 ImGui::SameLine();
                 if (is_game) { ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.14f, 0.50f, 0.92f, 1.00f)); ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1,1,1,1)); }
-                if (ImGui::Button(ic("\xEE\x9F\xBC", tr(lang, "Game", "Гра", "游戏", "Spiel", "Jeu", "Gra")), ImVec2(btn_w, btn_h))) state->capture_type = 2;
+                if (ImGui::Button(ic("\xEE\x9F\xBC", blood_tr_ptr(109, lang)), ImVec2(btn_w, btn_h))) state->capture_type = 2;
                 if (is_game) ImGui::PopStyleColor(2);
 
                 ImGui::Spacing();
 
                 float refresh_w = 84.0f;
                 if (state->capture_type == 0) {
-                    ImGui::TextDisabled("%s", tr(lang, "Display / Monitor:", "Монітор / Дисплей:", "显示器 / 屏幕:", "Monitor / Anzeige:", "Moniteur / Écran :", "Monitor / Wyświetlacz:"));
+                    ImGui::TextDisabled("%s", blood_tr_ptr(110, lang));
                     const char* current_mon = (state->monitor_count > 0 && state->selected_monitor < state->monitor_count)
                         ? state->monitor_names[state->selected_monitor]
-                        : tr(lang, "Default Display", "Основний екран", "默认显示器", "Standardanzeige", "Écran par défaut", "Domyślny ekran");
+                        : blood_tr_ptr(111, lang);
                     ImGui::SetNextItemWidth(s_inner_w);
                     if (ImGui::BeginCombo("##MonitorSelect", current_mon)) {
                         for (int i = 0; i < state->monitor_count; i++) {
@@ -3151,10 +2825,10 @@ void imgui_window_render_ui(UiState* state) {
                         ImGui::EndCombo();
                     }
                 } else if (state->capture_type == 1) {
-                    ImGui::TextDisabled("%s", tr(lang, "Target Window:", "Цільове вікно:", "目标窗口:", "Zielfenster:", "Fenêtre cible :", "Docelowe okno:"));
+                    ImGui::TextDisabled("%s", blood_tr_ptr(112, lang));
                     const char* current_win = (state->window_count > 0 && state->selected_window < state->window_count)
                         ? state->window_names[state->selected_window]
-                        : tr(lang, "Select window...", "Виберіть вікно...", "选择窗口...", "Fenster wählen...", "Choisir une fenêtre...", "Wybierz okno...");
+                        : blood_tr_ptr(113, lang);
                     ImGui::SetNextItemWidth(s_inner_w - refresh_w - spacing_x);
                     if (ImGui::BeginCombo("##WindowSelect", current_win)) {
                         for (int i = 0; i < state->window_count; i++) {
@@ -3166,14 +2840,14 @@ void imgui_window_render_ui(UiState* state) {
                         ImGui::EndCombo();
                     }
                     ImGui::SameLine();
-                    if (ImGui::Button(tr(lang, "Refresh", "Оновити", "刷新", "Aktualis.", "Actualiser", "Odśwież"), ImVec2(refresh_w, 26))) {
+                    if (ImGui::Button(blood_tr_ptr(114, lang), ImVec2(refresh_w, 26))) {
                         state->action_refresh_windows_requested = true;
                     }
                 } else {
-                    ImGui::TextDisabled("%s", tr(lang, "Game Window / App:", "Вікно гри / Додаток:", "游戏窗口 / 应用:", "Spielfenster / App:", "Fenêtre du jeu / App :", "Okno gry / Aplikacja:"));
+                    ImGui::TextDisabled("%s", blood_tr_ptr(115, lang));
                     const char* current_win = (state->window_count > 0 && state->selected_window < state->window_count)
                         ? state->window_names[state->selected_window]
-                        : tr(lang, "Select game window...", "Виберіть гру зі списку...", "从列表中选择游戏...", "Spielfenster wählen...", "Choisir le jeu...", "Wybierz okno gry...");
+                        : blood_tr_ptr(116, lang);
                     ImGui::SetNextItemWidth(s_inner_w - refresh_w - spacing_x);
                     if (ImGui::BeginCombo("##GameSelect", current_win)) {
                         for (int i = 0; i < state->window_count; i++) {
@@ -3185,26 +2859,26 @@ void imgui_window_render_ui(UiState* state) {
                         ImGui::EndCombo();
                     }
                     ImGui::SameLine();
-                    if (ImGui::Button(tr(lang, "Refresh", "Оновити", "刷新", "Aktualis.", "Actualiser", "Odśwież"), ImVec2(refresh_w, 26))) {
+                    if (ImGui::Button(blood_tr_ptr(117, lang), ImVec2(refresh_w, 26))) {
                         state->action_refresh_windows_requested = true;
                     }
                 }
 
                 ImGui::Spacing();
                 float half_col_x = ImGui::GetCursorPosX() + s_inner_w * 0.50f;
-                if (ImGui::Checkbox(tr(lang, "Capture Cursor", "Курсор миші", "捕获鼠标指针", "Mauszeiger", "Curseur souris", "Kursor myszy"), &state->capture_cursor)) {
+                if (ImGui::Checkbox(blood_tr_ptr(118, lang), &state->capture_cursor)) {
                     state->action_settings_changed = true;
                 }
                 ImGui::SameLine(half_col_x);
                 char hk_ov[64], ov_lbl[96];
                 format_keybind(&g_keybinds[0], hk_ov, sizeof(hk_ov));
                 snprintf(ov_lbl, sizeof(ov_lbl), "%s (%s)##OvChk",
-                    tr(lang, "Overlay", "Оверлей", "悬浮窗", "Overlay", "Overlay", "Nakładka"), hk_ov);
+                    blood_tr_ptr(119, lang), hk_ov);
                 if (ImGui::Checkbox(ov_lbl, &state->show_overlay_indicator)) {
                     state->action_settings_changed = true;
                 }
 
-                if (ImGui::Checkbox(tr(lang, "Weak PC Mode", "Слабкий ПК", "弱电脑模式", "Schwacher PC", "Mode PC faible", "Słaby PC"), &state->low_end_mode)) {
+                if (ImGui::Checkbox(blood_tr_ptr(120, lang), &state->low_end_mode)) {
                     state->action_settings_changed = true;
                     if (state->low_end_mode) {
                         state->output_resolution = 1;
@@ -3223,7 +2897,7 @@ void imgui_window_render_ui(UiState* state) {
                     }
                 }
                 ImGui::SameLine(half_col_x);
-                if (ImGui::Checkbox(tr(lang, "Multi-Track", "Мульти-трек", "多音轨", "Multi-Spur", "Multi-piste", "Wielościeżk."), &state->separate_audio_tracks)) {
+                if (ImGui::Checkbox(blood_tr_ptr(121, lang), &state->separate_audio_tracks)) {
                     state->action_settings_changed = true;
                 }
 
@@ -3265,23 +2939,17 @@ void imgui_window_render_ui(UiState* state) {
                 float hdr_btn2_w = 96.0f;
 
                 ImGui::TextColored(ImVec4(0.24f, 0.66f, 1.00f, 1.00f), "%s",
-                    tr(lang,
-                        "2. AUDIO & MIC",
-                        "2. АУДІО ТА МІКРОФОН",
-                        "2. 音频与麦克风",
-                        "2. AUDIO & MIKRO",
-                        "2. AUDIO & MICRO",
-                        "2. AUDIO I MIKRO"));
+                    blood_tr_ptr(122, lang));
                 ImGui::SameLine(inner_w - hdr_btn1_w - hdr_btn2_w - spacing_x + 14.0f);
                 ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8.0f, 3.0f));
                 ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.14f, 0.34f, 0.58f, 1.00f));
                 ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.98f, 0.99f, 1.00f, 1.00f));
-                if (ImGui::Button(ic("\xEE\xA7\xA9", tr(lang, "Filters##Hdr", "Фільтри##Hdr", "滤镜##Hdr", "Filter##Hdr", "Filtres##Hdr", "Filtry##Hdr")), ImVec2(hdr_btn1_w, 26))) {
+                if (ImGui::Button(ic("\xEE\xA7\xA9", blood_tr_ptr(123, lang)), ImVec2(hdr_btn1_w, 26))) {
                     g_showAudioFiltersPopup = true;
                 }
                 ImGui::PopStyleColor(2);
                 ImGui::SameLine();
-                if (ImGui::Button(ic("\xEE\x9D\xA7", tr(lang, "Mixer##Hdr", "Мікшер##Hdr", "音量##Hdr", "Mixer##Hdr", "Mixeur##Hdr", "Mikser##Hdr")), ImVec2(hdr_btn2_w, 26))) {
+                if (ImGui::Button(ic("\xEE\x9D\xA7", blood_tr_ptr(124, lang)), ImVec2(hdr_btn2_w, 26))) {
                     g_showAppMixerPopup = true;
                 }
                 ImGui::PopStyleVar();
@@ -3291,7 +2959,7 @@ void imgui_window_render_ui(UiState* state) {
                 float test_btn_w = 68.0f;
                 float meter_w = 118.0f;
 
-                if (ImGui::Checkbox(tr(lang, "System", "Система", "系统", "System", "Système", "System"), &state->record_system_audio)) {
+                if (ImGui::Checkbox(blood_tr_ptr(125, lang), &state->record_system_audio)) {
                     state->action_settings_changed = true;
                 }
                 ImGui::SameLine();
@@ -3300,7 +2968,7 @@ void imgui_window_render_ui(UiState* state) {
                 ImGui::SetNextItemWidth(avail1);
                 const char* cur_out = (state->audio_output_count > 0 && state->selected_audio_output < state->audio_output_count)
                     ? state->audio_output_names[state->selected_audio_output]
-                    : tr(lang, "Default Device", "Пристрій за замовчуванням", "默认设备", "Standardgerät", "Périphérique par défaut", "Urządzenie domyślne");
+                    : blood_tr_ptr(126, lang);
                 if (ImGui::BeginCombo("##AudioOutDev", cur_out)) {
                     for (int i = 0; i < state->audio_output_count; i++) {
                         bool is_sel = (state->selected_audio_output == i);
@@ -3312,7 +2980,7 @@ void imgui_window_render_ui(UiState* state) {
                     ImGui::EndCombo();
                 }
                 ImGui::SameLine();
-                if (ImGui::Button(tr(lang, "Test##Spk", "Тест##Spk", "测试##Spk", "Test##Spk", "Test##Spk", "Test##Spk"), ImVec2(test_btn_w, 24))) {
+                if (ImGui::Button(blood_tr_ptr(127, lang), ImVec2(test_btn_w, 24))) {
                     trigger_speaker_test(state->selected_audio_output, state->system_volume);
                 }
 
@@ -3323,7 +2991,7 @@ void imgui_window_render_ui(UiState* state) {
                 int sys_pct = (int)(state->system_volume * 100.0f + 0.5f);
                 char sys_vol_label[48];
                 snprintf(sys_vol_label, sizeof(sys_vol_label), "%s: %%d%%%%",
-                    tr(lang, "Volume", "Гучність", "音量", "Lautstärke", "Volume", "Głośność"));
+                    blood_tr_ptr(128, lang));
                 if (ImGui::SliderInt("##SysVol", &sys_pct, 0, 150, sys_vol_label)) {
                     state->system_volume = (float)sys_pct / 100.0f;
                     state->action_settings_changed = true;
@@ -3334,7 +3002,7 @@ void imgui_window_render_ui(UiState* state) {
 
                 ImGui::Spacing();
 
-                if (ImGui::Checkbox(tr(lang, "Mic", "Мікр.", "麦克风", "Mikro", "Micro", "Mikr."), &state->record_microphone)) {
+                if (ImGui::Checkbox(blood_tr_ptr(129, lang), &state->record_microphone)) {
                     state->action_settings_changed = true;
                 }
                 ImGui::SameLine();
@@ -3343,7 +3011,7 @@ void imgui_window_render_ui(UiState* state) {
                 ImGui::SetNextItemWidth(avail2);
                 const char* cur_in = (state->audio_input_count > 0 && state->selected_audio_input < state->audio_input_count)
                     ? state->audio_input_names[state->selected_audio_input]
-                    : tr(lang, "Default Microphone", "Мікрофон за замовчуванням", "默认麦克风", "Standardmikrofon", "Microphone par défaut", "Domyślny mikrofon");
+                    : blood_tr_ptr(130, lang);
                 if (ImGui::BeginCombo("##AudioInDev", cur_in)) {
                     for (int i = 0; i < state->audio_input_count; i++) {
                         bool is_sel = (state->selected_audio_input == i);
@@ -3359,8 +3027,8 @@ void imgui_window_render_ui(UiState* state) {
                 if (g_micTestActive) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.14f, 0.58f, 0.34f, 1.00f));
                 if (ImGui::Button(
                         g_micTestActive
-                            ? tr(lang, "Stop##MicT", "Стоп##MicT", "停止##MicT", "Stop##MicT", "Stop##MicT", "Stop##MicT")
-                            : tr(lang, "Test##MicT", "Тест##MicT", "测试##MicT", "Test##MicT", "Test##MicT", "Test##MicT"),
+                            ? blood_tr_ptr(131, lang)
+                            : blood_tr_ptr(132, lang),
                         ImVec2(test_btn_w, 24))) {
                     g_micTestActive = !g_micTestActive;
                 }
@@ -3372,7 +3040,7 @@ void imgui_window_render_ui(UiState* state) {
                 int mic_pct = (int)(state->mic_volume * 100.0f + 0.5f);
                 char mic_vol_label[48];
                 snprintf(mic_vol_label, sizeof(mic_vol_label), "%s: %%d%%%%",
-                    tr(lang, "Volume", "Гучність", "音量", "Lautstärke", "Volume", "Głośność"));
+                    blood_tr_ptr(133, lang));
                 if (ImGui::SliderInt("##MicVol", &mic_pct, 0, 200, mic_vol_label)) {
                     state->mic_volume = (float)mic_pct / 100.0f;
                     state->action_settings_changed = true;
@@ -3383,24 +3051,18 @@ void imgui_window_render_ui(UiState* state) {
                 ImGui::EndDisabled();
 
                 ImGui::Spacing();
-                if (ImGui::Checkbox(tr(lang, "Noise Supp.", "Шумоподав", "降噪", "Rauschunt.", "Anti-bruit", "Red. szumu"), &state->mic_noise_suppression)) {
+                if (ImGui::Checkbox(blood_tr_ptr(134, lang), &state->mic_noise_suppression)) {
                     state->action_settings_changed = true;
                 }
                 ImGui::SameLine();
-                if (ImGui::Checkbox(tr(lang, "Mic Comp.", "Комп. мікр.", "麦压缩", "Mikro-Komp.", "Comp. micro", "Komp. mikr."), &state->mic_compressor)) {
+                if (ImGui::Checkbox(blood_tr_ptr(135, lang), &state->mic_compressor)) {
                     state->action_settings_changed = true;
                 }
                 ImGui::SameLine();
-                if (ImGui::Checkbox(tr(lang, "Spk Night", "Нічн. режим", "夜间音平衡", "Nachtmodus", "Mode nuit", "Tryb nocny"), &state->sys_compressor)) {
+                if (ImGui::Checkbox(blood_tr_ptr(136, lang), &state->sys_compressor)) {
                     state->action_settings_changed = true;
                 }
-                if (ImGui::Checkbox(tr(lang,
-                        "Separate Audio (Mic in video, System sound in .wav)",
-                        "Окремі доріжки (Мікр. у відео, звук окремо у .wav)",
-                        "独立音频 (麦克风进视频，系统声音单独保存 .wav)",
-                        "Getrenntes Audio (Mikro im Video, Systemton als .wav)",
-                        "Audio séparé (Micro dans vidéo, son système en .wav)",
-                        "Osobne audio (Mikrofon w wideo, dźwięk systemu w .wav)"),
+                if (ImGui::Checkbox(blood_tr_ptr(137, lang),
                     &state->save_separate_audio_file)) {
                     state->action_settings_changed = true;
                 }
@@ -3408,13 +3070,7 @@ void imgui_window_render_ui(UiState* state) {
             ImGui::EndChild();
             ImGui::PopStyleColor();
 
-            const char* filters_modal_title = tr(lang,
-                "Audio Filters & Effects###AudioFiltersModal",
-                "Аудіофільтри та ефекти###AudioFiltersModal",
-                "音频滤镜与效果###AudioFiltersModal",
-                "Audiofilter & Effekte###AudioFiltersModal",
-                "Filtres et Effets Audio###AudioFiltersModal",
-                "Filtry i Efekty Audio###AudioFiltersModal");
+            const char* filters_modal_title = blood_tr_ptr(138, lang);
             if (g_showAudioFiltersPopup) {
                 ImGui::OpenPopup(filters_modal_title);
                 g_showAudioFiltersPopup = false;
@@ -3427,8 +3083,8 @@ void imgui_window_render_ui(UiState* state) {
                 if (g_micTestActive) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.14f, 0.58f, 0.34f, 1.00f));
                 if (ImGui::Button(
                         g_micTestActive
-                            ? tr(lang, "Stop Mic Monitor##PopT", "Зупинити тест мікрофона##PopT", "停止麦克风监听##PopT", "Mikro-Test stoppen##PopT", "Arrêter le test micro##PopT", "Zatrzymaj test mikr.##PopT")
-                            : tr(lang, "Test Mic (Hear Filters Live)##PopT", "Прослухати мікрофон (з фільтрами)##PopT", "实时试听麦克风效果##PopT", "Mikrofon live testen##PopT", "Tester le micro en direct##PopT", "Testuj mikrofon na żywo##PopT"),
+                            ? blood_tr_ptr(139, lang)
+                            : blood_tr_ptr(140, lang),
                         ImVec2(240.0f, 26.0f))) {
                     g_micTestActive = !g_micTestActive;
                 }
@@ -3443,36 +3099,36 @@ void imgui_window_render_ui(UiState* state) {
                 ImGui::Spacing();
 
                 ImGui::TextColored(ImVec4(0.24f, 0.66f, 1.00f, 1.00f), "%s",
-                    tr(lang, "Microphone DSP:", "Мікрофон (DSP та AI):", "麦克风处理:", "Mikrofon-DSP:", "DSP Microphone :", "DSP Mikrofonu:"));
-                if (ImGui::Checkbox(tr(lang, "Noise Suppression##Pop", "Шумозаглушення мікрофона##Pop", "噪声抑制##Pop", "Rauschunterdrückung##Pop", "Réduction du bruit##Pop", "Redukcja szumu##Pop"), &state->mic_noise_suppression)) {
+                    blood_tr_ptr(141, lang));
+                if (ImGui::Checkbox(blood_tr_ptr(142, lang), &state->mic_noise_suppression)) {
                     state->action_settings_changed = true;
                 }
                 if (state->mic_noise_suppression) {
                     const char* ns_modes[2] = {
-                        tr(lang, "AI Spectral Bark Denoiser (RNNoise-style)", "AI Спектральний шумоподав (прибирає шум під час мовлення)", "AI 频谱降噪 (说话时消除噪音)", "KI-Spektral-Rauschfilter", "Débruiteur IA Spectral", "AI Spektralna redukcja szumu"),
-                        tr(lang, "Classic Light Gate (Eco CPU)", "Класичний шумовий гейт (Ультралегкий)", "经典噪声门 (极低占用)", "Klassisches Noise-Gate", "Porte de bruit classique", "Klasyczna bramka szumu")
+                        blood_tr_ptr(143, lang),
+                        blood_tr_ptr(144, lang)
                     };
-                    if (ImGui::Combo(tr(lang, "Denoiser Engine##Pop", "Алгоритм##Pop", "降噪引擎##Pop", "Modus##Pop", "Moteur##Pop", "Tryb##Pop"), &state->mic_ns_mode, ns_modes, 2)) {
+                    if (ImGui::Combo(blood_tr_ptr(145, lang), &state->mic_ns_mode, ns_modes, 2)) {
                         state->action_settings_changed = true;
                     }
                     int ns_pct = (int)(state->mic_ns_strength * 100.0f + 0.5f);
-                    if (ImGui::SliderInt(tr(lang, "Suppression Strength##Pop", "Сила шумозаглушення##Pop", "抑制强度##Pop", "Unterdrückung##Pop", "Intensité##Pop", "Siła redukcji##Pop"), &ns_pct, 5, 100, "%d%%")) {
+                    if (ImGui::SliderInt(blood_tr_ptr(146, lang), &ns_pct, 5, 100, "%d%%")) {
                         state->mic_ns_strength = (float)ns_pct / 100.0f;
                         state->action_settings_changed = true;
                     }
                 }
-                if (ImGui::Checkbox(tr(lang, "Voice Compressor##Pop", "Компресор голосу##Pop", "语音压缩器##Pop", "Sprachkompressor##Pop", "Compresseur vocal##Pop", "Kompresor głosu##Pop"), &state->mic_compressor)) {
+                if (ImGui::Checkbox(blood_tr_ptr(147, lang), &state->mic_compressor)) {
                     state->action_settings_changed = true;
                 }
                 if (state->mic_compressor) {
                     int comp_pct = (int)(state->mic_comp_amount * 100.0f + 0.5f);
-                    if (ImGui::SliderInt(tr(lang, "Compression Amount##Pop", "Ступінь компресії##Pop", "压缩量##Pop", "Kompressionsgrad##Pop", "Compression##Pop", "Kompresja##Pop"), &comp_pct, 0, 100, "%d%%")) {
+                    if (ImGui::SliderInt(blood_tr_ptr(148, lang), &comp_pct, 0, 100, "%d%%")) {
                         state->mic_comp_amount = (float)comp_pct / 100.0f;
                         state->action_settings_changed = true;
                     }
                 }
                 int mic_gdb = (int)(state->mic_gain_db + (state->mic_gain_db >= 0 ? 0.5f : -0.5f));
-                if (ImGui::SliderInt(tr(lang, "Mic Gain Boost##Pop", "Підсилення мікрофона##Pop", "麦克风增益##Pop", "Mikrofon-Verstärkung##Pop", "Gain micro##Pop", "Wzmocnienie mikr.##Pop"), &mic_gdb, -12, 24, "%d dB")) {
+                if (ImGui::SliderInt(blood_tr_ptr(149, lang), &mic_gdb, -12, 24, "%d dB")) {
                     state->mic_gain_db = (float)mic_gdb;
                     state->action_settings_changed = true;
                 }
@@ -3482,48 +3138,42 @@ void imgui_window_render_ui(UiState* state) {
                 ImGui::Spacing();
 
                 ImGui::TextColored(ImVec4(0.24f, 0.66f, 1.00f, 1.00f), "%s",
-                    tr(lang, "Speakers / System Audio & Per-Process Isolation:", "Системний звук та Ізоляція окремої програми:", "系统音频与单应用隔离捕获:", "Systemton & App-Isolierung:", "Audio Système & Isolation d'application :", "Dźwięk systemu i Izolacja aplikacji:"));
+                    blood_tr_ptr(150, lang));
                 ImGui::PushID("PopSysAudio");
                 render_process_audio_controls(state, lang);
                 ImGui::PopID();
                 ImGui::SameLine();
-                if (ImGui::SmallButton(tr(lang, "Test Speakers##PopSpk", "Тест динаміків##PopSpk", "测试扬声器##PopSpk", "Lautsprecher testen##PopSpk", "Tester haut-parleurs##PopSpk", "Testuj głośniki##PopSpk"))) {
+                if (ImGui::SmallButton(blood_tr_ptr(151, lang))) {
                     trigger_speaker_test(state->selected_audio_output, state->system_volume);
                 }
-                if (ImGui::Checkbox(tr(lang, "Clarity Filter (Sub-Rumble Cut)##Pop", "Фільтр чистоти (зріз низьких)##Pop", "清晰度滤波##Pop", "Klarheitsfilter##Pop", "Filtre clarté##Pop", "Filtr czystości##Pop"), &state->sys_clarity_filter)) {
+                if (ImGui::Checkbox(blood_tr_ptr(152, lang), &state->sys_clarity_filter)) {
                     state->action_settings_changed = true;
                 }
-                if (ImGui::Checkbox(tr(lang, "Loudness Compressor (Night Mode)##Pop", "Компресор гучності (нічний режим)##Pop", "响度压缩器##Pop", "Lautheitskompressor##Pop", "Compresseur de niveau##Pop", "Kompresor głośności##Pop"), &state->sys_compressor)) {
+                if (ImGui::Checkbox(blood_tr_ptr(153, lang), &state->sys_compressor)) {
                     state->action_settings_changed = true;
                 }
                 if (state->sys_compressor) {
                     int scomp_pct = (int)(state->sys_comp_amount * 100.0f + 0.5f);
-                    if (ImGui::SliderInt(tr(lang, "System Compression##Pop", "Ступінь компресії##Pop", "系统压缩量##Pop", "System-Kompression##Pop", "Compression système##Pop", "Kompresja systemu##Pop"), &scomp_pct, 0, 100, "%d%%")) {
+                    if (ImGui::SliderInt(blood_tr_ptr(154, lang), &scomp_pct, 0, 100, "%d%%")) {
                         state->sys_comp_amount = (float)scomp_pct / 100.0f;
                         state->action_settings_changed = true;
                     }
                 }
                 int sys_gdb = (int)(state->sys_gain_db + (state->sys_gain_db >= 0 ? 0.5f : -0.5f));
-                if (ImGui::SliderInt(tr(lang, "System Gain Boost##Pop", "Підсилення системи##Pop", "系统增益##Pop", "System-Verstärkung##Pop", "Gain système##Pop", "Wzmocnienie syst.##Pop"), &sys_gdb, -12, 18, "%d dB")) {
+                if (ImGui::SliderInt(blood_tr_ptr(155, lang), &sys_gdb, -12, 18, "%d dB")) {
                     state->sys_gain_db = (float)sys_gdb;
                     state->action_settings_changed = true;
                 }
 
                 ImGui::PopItemWidth();
                 ImGui::Spacing();
-                if (ImGui::Button(tr(lang, "Done##Filters", "Готово##Filters", "完成##Filters", "Fertig##Filters", "Terminé##Filters", "Gotowe##Filters"), ImVec2(140, 28))) {
+                if (ImGui::Button(blood_tr_ptr(156, lang), ImVec2(140, 28))) {
                     ImGui::CloseCurrentPopup();
                 }
                 ImGui::EndPopup();
             }
 
-            const char* mixer_modal_title = tr(lang,
-                "Application Audio Mixer###AppMixerModal",
-                "Мікшер гучності програм###AppMixerModal",
-                "应用程序音量混合器###AppMixerModal",
-                "Anwendungs-Audiomixer###AppMixerModal",
-                "Mixeur Audio par Application###AppMixerModal",
-                "Mikser Głośności Aplikacji###AppMixerModal");
+            const char* mixer_modal_title = blood_tr_ptr(157, lang);
             if (g_showAppMixerPopup) {
                 ImGui::OpenPopup(mixer_modal_title);
                 g_showAppMixerPopup = false;
@@ -3534,19 +3184,13 @@ void imgui_window_render_ui(UiState* state) {
                 ImGui::Spacing();
                 ImGui::Separator();
                 ImGui::Spacing();
-                if (ImGui::Button(tr(lang, "Done##AppMix", "Готово##AppMix", "完成##AppMix", "Fertig##AppMix", "Terminé##AppMix", "Gotowe##AppMix"), ImVec2(140, 28))) {
+                if (ImGui::Button(blood_tr_ptr(158, lang), ImVec2(140, 28))) {
                     ImGui::CloseCurrentPopup();
                 }
                 ImGui::EndPopup();
             }
 
-            const char* cam_modal_title = tr(lang,
-                "Webcam & Camera Overlay Settings###CamOverlayModal",
-                "Налаштування Вебкамери та Оверлею###CamOverlayModal",
-                "摄像头画中画与网络信号源设置###CamOverlayModal",
-                "Webcam- & Overlay-Einstellungen###CamOverlayModal",
-                "Paramètres d'incrustation Caméra###CamOverlayModal",
-                "Ustawienia Nakładki Kamery###CamOverlayModal");
+            const char* cam_modal_title = blood_tr_ptr(159, lang);
             if (g_showCameraOverlayPopup) {
                 ImGui::OpenPopup(cam_modal_title);
                 g_showCameraOverlayPopup = false;
@@ -3557,7 +3201,7 @@ void imgui_window_render_ui(UiState* state) {
                 ImGui::Spacing();
                 ImGui::Separator();
                 ImGui::Spacing();
-                if (ImGui::Button(tr(lang, "Done##CamModal", "Готово##CamModal", "完成##CamModal", "Fertig##CamModal", "Terminé##CamModal", "Gotowe##CamModal"), ImVec2(140, 28))) {
+                if (ImGui::Button(blood_tr_ptr(160, lang), ImVec2(140, 28))) {
                     ImGui::CloseCurrentPopup();
                 }
                 ImGui::EndPopup();
@@ -3569,20 +3213,14 @@ void imgui_window_render_ui(UiState* state) {
             ImGui::BeginChild("QuickSettingsCard", ImVec2(total_w, h_row2), true);
             {
                 ImGui::TextColored(ImVec4(0.24f, 0.66f, 1.00f, 1.00f), "%s",
-                    tr(lang,
-                        "3. OUTPUT & STORAGE",
-                        "3. ПАРАМЕТРИ ФАЙЛУ ТА ЗБЕРЕЖЕННЯ",
-                        "3. 输出参数与保存位置",
-                        "3. AUSGABE & SPEICHERORT",
-                        "3. SORTIE & STOCKAGE",
-                        "3. PARAMETRY PLIKU I ZAPIS"));
+                    blood_tr_ptr(161, lang));
                 ImGui::Spacing();
 
                 float card_w = ImGui::GetContentRegionAvail().x;
                 float col3_w = (card_w - (spacing_x * 2.0f)) / 3.0f;
                 float start_x = ImGui::GetCursorPosX();
 
-                ImGui::TextDisabled("%s", tr(lang, "Format:", "Формат:", "格式:", "Format:", "Format :", "Format:"));
+                ImGui::TextDisabled("%s", blood_tr_ptr(162, lang));
                 ImGui::SameLine();
                 const char* quick_formats[] = { "MKV", "MP4", "MOV", "WebM", "WMV", "FLV", "F4V", "AVCHD" };
                 float fmt_w = (start_x + col3_w) - ImGui::GetCursorPosX() - 4.0f;
@@ -3593,10 +3231,10 @@ void imgui_window_render_ui(UiState* state) {
                 }
 
                 ImGui::SameLine(start_x + col3_w + spacing_x);
-                ImGui::TextDisabled("%s", tr(lang, "Quality:", "Якість:", "画质:", "Qualität:", "Qualité :", "Jakość:"));
+                ImGui::TextDisabled("%s", blood_tr_ptr(163, lang));
                 ImGui::SameLine();
                 const char* quick_res[] = {
-                    tr(lang, "Native", "Рідна", "原生", "Nativ", "Natif", "Natywna"),
+                    blood_tr_ptr(164, lang),
                     "1080p (Full HD)",
                     "720p (HD)",
                     "480p (SD)"
@@ -3624,7 +3262,7 @@ void imgui_window_render_ui(UiState* state) {
                 ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.12f, 0.52f, 0.32f, 1.0f));
                 ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.16f, 0.64f, 0.40f, 1.0f));
                 ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
-                if (ImGui::Button(ic("\xEE\xA5\x85", tr(lang, "Eco 30", "Еко 30", "省电 30", "Öko 30", "Éco 30", "Eko 30")), ImVec2(eco_w, 26))) {
+                if (ImGui::Button(ic("\xEE\xA5\x85", blood_tr_ptr(165, lang)), ImVec2(eco_w, 26))) {
                     state->target_fps = (30 <= max_hz) ? 30 : max_hz;
                     state->encoder_preset = 0;
                     state->rate_control = 2;
@@ -3635,7 +3273,7 @@ void imgui_window_render_ui(UiState* state) {
 
                 ImGui::Spacing();
 
-                ImGui::TextDisabled("%s", tr(lang, "Folder:", "Папка:", "目录:", "Ordner:", "Dossier :", "Folder:"));
+                ImGui::TextDisabled("%s", blood_tr_ptr(166, lang));
                 ImGui::SameLine();
 
                 float btn1_w = 112.0f;
@@ -3648,13 +3286,13 @@ void imgui_window_render_ui(UiState* state) {
                 ImGui::InputText("##QuickOutputDir", state->output_dir, sizeof(state->output_dir));
                 ImGui::SameLine();
                 ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8.0f, 3.0f));
-                if (ImGui::Button(ic("\xEE\xA2\xB7", tr(lang, "Browse...", "Огляд...", "浏览...", "Durchs...", "Parcourir...", "Przeglądaj...")), ImVec2(btn1_w, 26))) {
+                if (ImGui::Button(ic("\xEE\xA2\xB7", blood_tr_ptr(167, lang)), ImVec2(btn1_w, 26))) {
                     if (pick_folder_dialog(state->output_dir, sizeof(state->output_dir), g_hWnd)) {
                         state->action_settings_changed = true;
                     }
                 }
                 ImGui::SameLine();
-                if (ImGui::Button(ic("\xEE\xA2\xB7", tr(lang, "Open", "Відкрити", "打开", "Öffnen", "Ouvrir", "Otwórz")), ImVec2(btn2_w, 26))) {
+                if (ImGui::Button(ic("\xEE\xA2\xB7", blood_tr_ptr(168, lang)), ImVec2(btn2_w, 26))) {
                     state->action_open_folder_requested = true;
                 }
                 ImGui::PopStyleVar();
@@ -3680,7 +3318,7 @@ void imgui_window_render_ui(UiState* state) {
                     ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.00f, 1.00f, 1.00f, 1.00f));
                     char start_lbl[128];
                     snprintf(start_lbl, sizeof(start_lbl), "%s (%s)##RecStart",
-                        tr(lang, "START RECORDING", "ПОЧАТИ ЗАПИС", "开始录制", "AUFNAHME STARTEN", "DÉMARRER", "ROZPOCZNIJ"), hk_rec_lbl);
+                        blood_tr_ptr(169, lang), hk_rec_lbl);
                     if (ImGui::Button(ic("\xEE\x9F\x88", start_lbl), ImVec2(rec_btn_w, btn_h))) {
                         state->action_start_requested = true;
                     }
@@ -3694,7 +3332,7 @@ void imgui_window_render_ui(UiState* state) {
                     ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.00f, 1.00f, 1.00f, 1.00f));
                     char stop_lbl[128];
                     snprintf(stop_lbl, sizeof(stop_lbl), "%s (%s)##RecStop",
-                        tr(lang, "STOP", "ЗУПИНИТИ", "停止录制", "STOPP", "ARRÊTER", "ZATRZYMAJ"), hk_rec_lbl);
+                        blood_tr_ptr(170, lang), hk_rec_lbl);
                     if (ImGui::Button(ic("\xEE\x9C\x9A", stop_lbl), ImVec2(270, btn_h))) {
                         state->action_stop_requested = true;
                     }
@@ -3707,8 +3345,8 @@ void imgui_window_render_ui(UiState* state) {
                     ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.00f, 1.00f, 1.00f, 1.00f));
                     if (ImGui::Button(
                         is_paused
-                            ? ic("\xEE\x9D\xA8", tr(lang, "RESUME", "ПРОДОВЖИТИ", "继续", "FORTSETZEN", "REPRENDRE", "WZNÓW"))
-                            : ic("\xEE\x9D\xA9", tr(lang, "PAUSE", "ПАУЗА", "暂停", "PAUSE", "PAUSE", "PAUZA")),
+                            ? ic("\xEE\x9D\xA8", blood_tr_ptr(171, lang))
+                            : ic("\xEE\x9D\xA9", blood_tr_ptr(172, lang)),
                         ImVec2(190, btn_h))) {
                         state->action_pause_toggle_requested = true;
                     }
@@ -3723,9 +3361,9 @@ void imgui_window_render_ui(UiState* state) {
                 snprintf(timer_text, sizeof(timer_text), "%s   |   %s", time_buf,
                     is_recording
                         ? (state->state == 3
-                            ? tr(lang, "[PAUSED]", "[ПАУЗА]", "[已暂停]", "[PAUSIERT]", "[PAUSE]", "[PAUZA]")
-                            : tr(lang, "[RECORDING]", "[ЗАПИС ТРИВАЄ]", "[正在录制]", "[AUFNAHME LÄUFT]", "[ENREGISTREMENT]", "[NAGRYWANIE]"))
-                        : tr(lang, "[READY]", "[ГОТОВИЙ ДО ЗАПИСУ]", "[准备就绪]", "[AUFNAHMEBEREIT]", "[PRÊT À ENREGISTRER]", "[GOTOWY DO NAGRYWANIA]"));
+                            ? blood_tr_ptr(173, lang)
+                            : blood_tr_ptr(174, lang))
+                        : blood_tr_ptr(175, lang));
                 ImVec2 t_sz = ImGui::CalcTextSize(timer_text);
                 ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (a_inner_w - t_sz.x) * 0.5f);
                 ImGui::TextColored(is_recording ? ImVec4(0.96f, 0.26f, 0.30f, 1.0f) : theme_accent_color(), "%s", timer_text);
@@ -3744,13 +3382,13 @@ void imgui_window_render_ui(UiState* state) {
                 snprintf(v3, sizeof(v3), "%.1f / %d", state->current_fps, state->target_fps);
                 snprintf(v4, sizeof(v4), "%llu", (unsigned long long)state->dropped_frames);
 
-                draw_telemetry_badge("tel_size", tr(lang, "Size", "Розмір", "大小", "Größe", "Taille", "Rozmiar"), v1, ImVec4(0.28f, 0.72f, 1.00f, 1.0f), tile_w, tile_h);
+                draw_telemetry_badge("tel_size", blood_tr_ptr(176, lang), v1, ImVec4(0.28f, 0.72f, 1.00f, 1.0f), tile_w, tile_h);
                 ImGui::SameLine();
-                draw_telemetry_badge("tel_br", tr(lang, "Bitrate", "Бітрейт", "码率", "Bitrate", "Débit", "Bitrate"), v2, ImVec4(0.25f, 0.85f, 0.48f, 1.0f), tile_w, tile_h);
+                draw_telemetry_badge("tel_br", blood_tr_ptr(177, lang), v2, ImVec4(0.25f, 0.85f, 0.48f, 1.0f), tile_w, tile_h);
                 ImGui::SameLine();
                 draw_telemetry_badge("tel_fps", "FPS", v3, ImVec4(0.98f, 0.82f, 0.28f, 1.0f), tile_w, tile_h);
                 ImGui::SameLine();
-                draw_telemetry_badge("tel_drop", tr(lang, "Dropped", "Пропущено", "丢帧", "Verworfen", "Perdues", "Pominięto"), v4, (state->dropped_frames > 0) ? ImVec4(0.98f, 0.32f, 0.32f, 1.0f) : ImVec4(0.55f, 0.65f, 0.78f, 1.0f), tile_w, tile_h);
+                draw_telemetry_badge("tel_drop", blood_tr_ptr(178, lang), v4, (state->dropped_frames > 0) ? ImVec4(0.98f, 0.32f, 0.32f, 1.0f) : ImVec4(0.55f, 0.65f, 0.78f, 1.0f), tile_w, tile_h);
             }
             ImGui::EndChild();
             ImGui::PopStyleColor();
@@ -3758,38 +3396,32 @@ void imgui_window_render_ui(UiState* state) {
             ImGui::EndTabItem();
         }
 
-        if (ImGui::BeginTabItem(ic("\xEE\x9E\x8B", tr(lang, "Live Preview", "Перегляд (Live)", "实时预览 (Live)", "Live-Vorschau", "Aperçu (Live)", "Podgląd (Live)")))) {
+        if (ImGui::BeginTabItem(ic("\xEE\x9E\x8B", blood_tr_ptr(179, lang)))) {
             preview_tab_active = true;
             ImGui::Spacing();
             ImGui::PushStyleColor(ImGuiCol_ChildBg, theme_card_bg());
             ImGui::BeginChild("LivePreviewCard", ImVec2(0, 0), true, ImGuiWindowFlags_NoScrollbar);
             {
                 ImGui::TextColored(ImVec4(0.25f, 0.75f, 1.0f, 1.0f), "%s",
-                    tr(lang,
-                        "LIVE STUDIO PREVIEW",
-                        "ЖИВИЙ ПЕРЕГЛЯД І СТУДІЯ",
-                        "实时预览与画中画工作室",
-                        "LIVE-STUDIO-VORSCHAU",
-                        "APERÇU STUDIO EN DIRECT",
-                        "PODGLĄD STUDIO NA ŻYWO"));
+                    blood_tr_ptr(180, lang));
                 ImGui::SameLine();
                 if (ImGui::SmallButton(g_previewPaused
-                    ? ic("\xEE\x9D\xA8", tr(lang, "Resume", "Відновити", "继续", "Fortsetzen", "Reprendre", "Wznów"))
-                    : ic("\xEE\x9D\xA9", tr(lang, "Pause", "Пауза", "暂停", "Pause", "Pause", "Pauza")))) {
+                    ? ic("\xEE\x9D\xA8", blood_tr_ptr(181, lang))
+                    : ic("\xEE\x9D\xA9", blood_tr_ptr(182, lang)))) {
                     g_previewPaused = !g_previewPaused;
                 }
                 ImGui::SameLine();
-                if (ImGui::Checkbox(tr(lang, "Show Webcam", "Показати вебкамеру", "显示摄像头", "Webcam anzeigen", "Afficher caméra", "Pokaż kamerę"), &state->camera_enabled)) {
+                if (ImGui::Checkbox(blood_tr_ptr(183, lang), &state->camera_enabled)) {
                     state->action_settings_changed = true;
                 }
                 ImGui::SameLine();
                 if (g_showLiveCamPanel) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.14f, 0.44f, 0.78f, 1.00f));
-                if (ImGui::SmallButton(ic("\xEE\x9C\xA2", tr(lang, "Live Panel", "Live-панель", "实时面板", "Live-Panel", "Panneau Live", "Panel Live")))) {
+                if (ImGui::SmallButton(ic("\xEE\x9C\xA2", blood_tr_ptr(184, lang)))) {
                     g_showLiveCamPanel = !g_showLiveCamPanel;
                 }
                 if (g_showLiveCamPanel) ImGui::PopStyleColor();
                 ImGui::SameLine();
-                if (ImGui::SmallButton(tr(lang, "Full Settings...", "Усі параметри...", "完整设置...", "Alle Optionen...", "Tous paramètres...", "Wszystkie opcje..."))) {
+                if (ImGui::SmallButton(blood_tr_ptr(185, lang))) {
                     g_showCameraOverlayPopup = true;
                 }
 
@@ -3838,20 +3470,8 @@ void imgui_window_render_ui(UiState* state) {
                             draw_list->AddLine(ImVec2(img_min.x, ly), ImVec2(img_max.x, ly), IM_COL32(255, 255, 255, 16), 1.0f);
                         }
                         const char* msg = is_recording
-                            ? tr(lang,
-                                "Recording active (Zero-Copy GPU) - Webcam preview live",
-                                "Запис триває (Zero-Copy GPU) — налаштовуйте вебкамеру наживо",
-                                "录制进行中 (零拷贝 GPU) — 摄像头可实时调整",
-                                "Aufnahme aktiv (Zero-Copy GPU) - Webcam live anpassbar",
-                                "Enregistrement actif (GPU Zero-Copy) - Caméra modifiable en direct",
-                                "Nagrywanie aktywne (Zero-Copy GPU) - Podgląd kamery na żywo")
-                            : tr(lang,
-                                "Screen preview paused / initializing - Drag webcam anywhere",
-                                "Сцена 16:9 — перетягуйте і налаштовуйте вебкамеру мишкою",
-                                "16:9 画布 — 可直接拖动与调整摄像头",
-                                "16:9 Bühne - Webcam frei mit der Maus positionieren",
-                                "Scène 16:9 - Déplacez et réglez la caméra à la souris",
-                                "Scena 16:9 - Przeciągaj i dostosowuj kamerę myszką");
+                            ? blood_tr_ptr(186, lang)
+                            : blood_tr_ptr(187, lang);
                         ImVec2 tsz = ImGui::CalcTextSize(msg);
                         draw_list->AddText(ImVec2(img_min.x + (draw_w - tsz.x) * 0.5f, img_min.y + 14.0f), IM_COL32(148, 163, 184, 220), msg);
                     }
@@ -4027,18 +3647,18 @@ void imgui_window_render_ui(UiState* state) {
                     ImGui::BeginChild("LiveCamStudioPanel", ImVec2(side_w, stage_h), true);
                     {
                         ImGui::TextColored(ImVec4(0.24f, 0.72f, 1.00f, 1.00f), "%s",
-                            ic("\xEE\x9C\xA2", tr(lang, "Live Webcam Studio", "Live-студія камери", "实时摄像头面板", "Live-Webcam-Studio", "Studio Caméra Live", "Studio Kamery Live")));
+                            ic("\xEE\x9C\xA2", blood_tr_ptr(188, lang)));
                         ImGui::Separator();
                         ImGui::Spacing();
 
-                        if (ImGui::Checkbox(tr(lang, "Enable Webcam Overlay##Lv", "Увімкнути вебкамеру##Lv", "启用摄像头叠加##Lv", "Webcam aktivieren##Lv", "Activer caméra##Lv", "Włącz kamerę##Lv"), &state->camera_enabled)) {
+                        if (ImGui::Checkbox(blood_tr_ptr(189, lang), &state->camera_enabled)) {
                             state->action_settings_changed = true;
                         }
 
                         const char* lv_sources[3] = {
-                            tr(lang, "Webcam", "Вебкамера", "摄像头", "Webcam", "Caméra", "Kamera"),
-                            tr(lang, "Web URL", "Веб-URL", "网页链接", "Web-URL", "URL Web", "URL Web"),
-                            tr(lang, "Image / GIF", "Картинка / GIF", "图片 / GIF", "Bild / GIF", "Image / GIF", "Obraz / GIF")
+                            blood_tr_ptr(190, lang),
+                            blood_tr_ptr(191, lang),
+                            blood_tr_ptr(192, lang)
                         };
                         ImGui::SetNextItemWidth(-1.0f);
                         if (ImGui::Combo("##LvSrcType", &state->camera_source_type, lv_sources, 3)) {
@@ -4052,14 +3672,14 @@ void imgui_window_render_ui(UiState* state) {
                                     state->action_settings_changed = true;
                                 }
                             } else {
-                                ImGui::TextDisabled("%s", tr(lang, "No webcam detected", "Камеру не знайдено", "未检测到摄像头", "Keine Webcam gefunden", "Aucune caméra", "Brak kamery"));
+                                ImGui::TextDisabled("%s", blood_tr_ptr(193, lang));
                             }
                         } else {
                             ImGui::SetNextItemWidth(-1.0f);
                             if (ImGui::InputText("##LvUrl", state->camera_web_url, sizeof(state->camera_web_url))) {
                                 state->action_settings_changed = true;
                             }
-                            if (ImGui::SmallButton(tr(lang, "Browse...##Lv", "Файл...##Lv", "浏览...##Lv", "Datei...##Lv", "Fichier...##Lv", "Plik...##Lv"))) {
+                            if (ImGui::SmallButton(blood_tr_ptr(194, lang))) {
                                 if (pick_overlay_file_dialog(state->camera_web_url, sizeof(state->camera_web_url), g_hWnd)) {
                                     state->camera_source_type = 2;
                                     state->action_settings_changed = true;
@@ -4067,14 +3687,14 @@ void imgui_window_render_ui(UiState* state) {
                                 }
                             }
                             ImGui::SameLine();
-                            if (ImGui::SmallButton(tr(lang, "Load##Lv", "Завантажити##Lv", "加载##Lv", "Laden##Lv", "Charger##Lv", "Wczytaj##Lv"))) {
+                            if (ImGui::SmallButton(blood_tr_ptr(195, lang))) {
                                 state->action_settings_changed = true;
                                 camera_engine_reload_web();
                             }
                         }
 
                         ImGui::Spacing();
-                        ImGui::TextDisabled("%s", tr(lang, "Quick Position (or drag on preview):", "Позиція (або тягніть мишкою):", "快速位置（或直接拖动）:", "Position (oder ziehen):", "Position (ou glisser) :", "Pozycja (lub przeciągnij):"));
+                        ImGui::TextDisabled("%s", blood_tr_ptr(196, lang));
                         const int snap_map[9] = { 3, 5, 2, 6, 8, 7, 1, 4, 0 };
                         const char* snap_lbls[9] = { "TL", "T", "TR", "L", "Free", "R", "BL", "B", "BR" };
                         float gb_w = (ImGui::GetContentRegionAvail().x - 12.0f) / 3.0f;
@@ -4100,9 +3720,9 @@ void imgui_window_render_ui(UiState* state) {
                         ImGui::Spacing();
 
                         const char* lv_shapes[3] = {
-                            tr(lang, "Rectangle", "Прямокутник", "矩形", "Rechteck", "Rectangle", "Prostokąt"),
-                            tr(lang, "Rounded", "Закруглена", "圆角", "Abgerundet", "Arrondi", "Zaokrąglony"),
-                            tr(lang, "Circle Avatar", "Кругла", "圆形", "Kreis", "Cercle", "Koło")
+                            blood_tr_ptr(197, lang),
+                            blood_tr_ptr(198, lang),
+                            blood_tr_ptr(199, lang)
                         };
                         ImGui::SetNextItemWidth(-1.0f);
                         if (ImGui::Combo("##LvShape", &state->camera_shape, lv_shapes, 3)) {
@@ -4111,36 +3731,36 @@ void imgui_window_render_ui(UiState* state) {
 
                         int sz_pct = (int)(state->camera_size_pct * 100.0f + 0.5f);
                         ImGui::SetNextItemWidth(-1.0f);
-                        if (ImGui::SliderInt("##LvSize", &sz_pct, 8, 65, tr(lang, "Size: %d%%", "Розмір: %d%%", "大小: %d%%", "Größe: %d%%", "Taille : %d%%", "Rozmiar: %d%%"))) {
+                        if (ImGui::SliderInt("##LvSize", &sz_pct, 8, 65, blood_tr_ptr(200, lang))) {
                             state->camera_size_pct = (float)sz_pct / 100.0f;
                             state->action_settings_changed = true;
                         }
                         int op_pct = (int)(state->camera_opacity * 100.0f + 0.5f);
                         ImGui::SetNextItemWidth(-1.0f);
-                        if (ImGui::SliderInt("##LvOpacity", &op_pct, 20, 100, tr(lang, "Opacity: %d%%", "Прозорість: %d%%", "透明度: %d%%", "Deckkraft: %d%%", "Opacité : %d%%", "Krycie: %d%%"))) {
+                        if (ImGui::SliderInt("##LvOpacity", &op_pct, 20, 100, blood_tr_ptr(201, lang))) {
                             state->camera_opacity = (float)op_pct / 100.0f;
                             state->action_settings_changed = true;
                         }
                         if (state->camera_shape == 1) {
                             ImGui::SetNextItemWidth(-1.0f);
-                            if (ImGui::SliderFloat("##LvRad", &state->camera_corner_radius, 0.0f, 48.0f, tr(lang, "Roundness: %.0f px", "Закруглення: %.0f px", "圆角: %.0f px", "Rundung: %.0f px", "Arrondi : %.0f px", "Zaokrąglenie: %.0f px"))) {
+                            if (ImGui::SliderFloat("##LvRad", &state->camera_corner_radius, 0.0f, 48.0f, blood_tr_ptr(202, lang))) {
                                 state->action_settings_changed = true;
                             }
                         }
 
-                        if (ImGui::Checkbox(tr(lang, "Mirror H##Lv", "Дзеркало##Lv", "水平镜像##Lv", "Spiegeln##Lv", "Miroir H##Lv", "Lustro##Lv"), &state->camera_mirror)) {
+                        if (ImGui::Checkbox(blood_tr_ptr(203, lang), &state->camera_mirror)) {
                             state->action_settings_changed = true;
                         }
                         ImGui::SameLine();
-                        if (ImGui::Checkbox(tr(lang, "Flip V##Lv", "Переворот##Lv", "垂直翻转##Lv", "Vertikal##Lv", "Retourner##Lv", "Obróć V##Lv"), &state->camera_flip_vertical)) {
+                        if (ImGui::Checkbox(blood_tr_ptr(204, lang), &state->camera_flip_vertical)) {
                             state->action_settings_changed = true;
                         }
-                        if (ImGui::Checkbox(tr(lang, "Neon Glow##Lv", "Неонове світіння##Lv", "霓虹光晕##Lv", "Neon-Glow##Lv", "Lueur néon##Lv", "Poświata neon##Lv"), &state->camera_glow)) {
+                        if (ImGui::Checkbox(blood_tr_ptr(205, lang), &state->camera_glow)) {
                             state->action_settings_changed = true;
                         }
 
                         ImGui::SetNextItemWidth(-1.0f);
-                        if (ImGui::SliderFloat("##LvBorder", &state->camera_border_thickness, 0.0f, 10.0f, tr(lang, "Border: %.0f px", "Рамка: %.0f px", "边框: %.0f px", "Rahmen: %.0f px", "Bordure : %.0f px", "Ramka: %.0f px"))) {
+                        if (ImGui::SliderFloat("##LvBorder", &state->camera_border_thickness, 0.0f, 10.0f, blood_tr_ptr(206, lang))) {
                             state->action_settings_changed = true;
                         }
                         float bcol[4] = {
@@ -4149,7 +3769,7 @@ void imgui_window_render_ui(UiState* state) {
                             ((state->camera_border_color >> 8) & 0xFF) / 255.0f,
                             (state->camera_border_color & 0xFF) / 255.0f
                         };
-                        if (ImGui::ColorEdit4(tr(lang, "Border Color##Lv", "Колір рамки##Lv", "边框颜色##Lv", "Rahmenfarbe##Lv", "Couleur bordure##Lv", "Kolor ramki##Lv"), bcol, ImGuiColorEditFlags_NoInputs)) {
+                        if (ImGui::ColorEdit4(blood_tr_ptr(207, lang), bcol, ImGuiColorEditFlags_NoInputs)) {
                             state->camera_border_color = ((uint32_t)(bcol[0] * 255.0f) << 24) | ((uint32_t)(bcol[1] * 255.0f) << 16) | ((uint32_t)(bcol[2] * 255.0f) << 8) | (uint32_t)(bcol[3] * 255.0f);
                             state->action_settings_changed = true;
                         }
@@ -4158,47 +3778,47 @@ void imgui_window_render_ui(UiState* state) {
                         ImGui::Separator();
                         ImGui::Spacing();
 
-                        ImGui::TextDisabled("%s", tr(lang, "Live Filters & Enhancement:", "Фільтри та якість (Live):", "实时滤镜与画质:", "Live-Filter & Bild:", "Filtres en direct :", "Filtry na żywo:"));
+                        ImGui::TextDisabled("%s", blood_tr_ptr(208, lang));
                         const char* lv_filters[6] = {
-                            tr(lang, "Original", "Оригінал", "原画", "Original", "Original", "Oryginał"),
-                            tr(lang, "Warm Studio", "Теплий", "暖色", "Warm", "Chaud", "Ciepły"),
-                            tr(lang, "Cool Crisp", "Холодний", "冷色", "Kühl", "Froid", "Chłodny"),
-                            tr(lang, "Cinema Teal", "Кіно", "电影感", "Kino", "Cinéma", "Kino"),
-                            tr(lang, "B&W Noir", "Ч/Б", "黑白", "S/W", "N&B", "Cz-B"),
-                            tr(lang, "Vivid Pop", "Яскравий", "鲜艳", "Lebhaft", "Vif", "Żywy")
+                            blood_tr_ptr(209, lang),
+                            blood_tr_ptr(210, lang),
+                            blood_tr_ptr(211, lang),
+                            blood_tr_ptr(212, lang),
+                            blood_tr_ptr(213, lang),
+                            blood_tr_ptr(214, lang)
                         };
                         ImGui::SetNextItemWidth(-1.0f);
                         if (ImGui::Combo("##LvFilter", &state->camera_color_filter, lv_filters, 6)) {
                             state->action_settings_changed = true;
                         }
                         ImGui::SetNextItemWidth(-1.0f);
-                        if (ImGui::SliderFloat("##LvBright", &state->camera_brightness, -0.5f, 0.5f, tr(lang, "Brightness: %+.2f", "Яскравість: %+.2f", "亮度: %+.2f", "Helligkeit: %+.2f", "Luminosité : %+.2f", "Jasność: %+.2f"))) {
+                        if (ImGui::SliderFloat("##LvBright", &state->camera_brightness, -0.5f, 0.5f, blood_tr_ptr(215, lang))) {
                             state->action_settings_changed = true;
                         }
                         ImGui::SetNextItemWidth(-1.0f);
-                        if (ImGui::SliderFloat("##LvCont", &state->camera_contrast, 0.5f, 1.8f, tr(lang, "Contrast: %.2f", "Контраст: %.2f", "对比度: %.2f", "Kontrast: %.2f", "Contraste : %.2f", "Kontrast: %.2f"))) {
+                        if (ImGui::SliderFloat("##LvCont", &state->camera_contrast, 0.5f, 1.8f, blood_tr_ptr(216, lang))) {
                             state->action_settings_changed = true;
                         }
                         ImGui::SetNextItemWidth(-1.0f);
-                        if (ImGui::SliderFloat("##LvSat", &state->camera_saturation, 0.0f, 2.0f, tr(lang, "Saturation: %.2f", "Насиченість: %.2f", "饱和度: %.2f", "Sättigung: %.2f", "Saturation : %.2f", "Nasycenie: %.2f"))) {
+                        if (ImGui::SliderFloat("##LvSat", &state->camera_saturation, 0.0f, 2.0f, blood_tr_ptr(217, lang))) {
                             state->action_settings_changed = true;
                         }
                         ImGui::SetNextItemWidth(-1.0f);
-                        if (ImGui::SliderFloat("##LvSharp", &state->camera_sharpness, 0.0f, 1.0f, tr(lang, "Sharpness: %.2f", "Різкість: %.2f", "锐度: %.2f", "Schärfe: %.2f", "Netteté : %.2f", "Ostrość: %.2f"))) {
+                        if (ImGui::SliderFloat("##LvSharp", &state->camera_sharpness, 0.0f, 1.0f, blood_tr_ptr(218, lang))) {
                             state->action_settings_changed = true;
                         }
                         ImGui::SetNextItemWidth(-1.0f);
-                        if (ImGui::SliderFloat("##LvDenoise", &state->camera_denoise, 0.0f, 1.0f, tr(lang, "Denoise: %.2f", "Шумодав: %.2f", "降噪: %.2f", "Rauschfilter: %.2f", "Débruitage : %.2f", "Odszumianie: %.2f"))) {
+                        if (ImGui::SliderFloat("##LvDenoise", &state->camera_denoise, 0.0f, 1.0f, blood_tr_ptr(219, lang))) {
                             state->action_settings_changed = true;
                         }
                         ImGui::SetNextItemWidth(-1.0f);
-                        if (ImGui::SliderFloat("##LvVig", &state->camera_vignette, 0.0f, 1.0f, tr(lang, "Vignette: %.2f", "Віньєтка: %.2f", "暗角: %.2f", "Vignette: %.2f", "Vignette : %.2f", "Winieta: %.2f"))) {
+                        if (ImGui::SliderFloat("##LvVig", &state->camera_vignette, 0.0f, 1.0f, blood_tr_ptr(220, lang))) {
                             state->action_settings_changed = true;
                         }
-                        if (ImGui::Checkbox(tr(lang, "Chroma Key (Green Screen)##Lv", "Хромакей (Зелений фон)##Lv", "绿幕抠像##Lv", "Chroma-Key##Lv", "Incrustation verte##Lv", "Chroma Key##Lv"), &state->camera_chroma_key)) {
+                        if (ImGui::Checkbox(blood_tr_ptr(221, lang), &state->camera_chroma_key)) {
                             state->action_settings_changed = true;
                         }
-                        if (ImGui::SmallButton(tr(lang, "Reset Filters##Lv", "Скинути фільтри##Lv", "重置滤镜##Lv", "Filter zurücksetzen##Lv", "Réinitialiser##Lv", "Resetuj filtry##Lv"))) {
+                        if (ImGui::SmallButton(blood_tr_ptr(222, lang))) {
                             state->camera_brightness = 0.0f;
                             state->camera_contrast = 1.0f;
                             state->camera_saturation = 1.0f;
@@ -4219,7 +3839,7 @@ void imgui_window_render_ui(UiState* state) {
             ImGui::EndTabItem();
         }
 
-        if (ImGui::BeginTabItem(ic("\xEE\x9C\x81", tr(lang, "Live Stream", "Прямий ефір", "直播推流", "Live-Stream", "Diffusion", "Transmisja")))) {
+        if (ImGui::BeginTabItem(ic("\xEE\x9C\x81", blood_tr_ptr(223, lang)))) {
             static bool s_showStreamKey = false;
             static bool s_streamUrlInit = false;
             if (!s_streamUrlInit && state->stream_url[0] == '\0') {
@@ -4268,27 +3888,27 @@ void imgui_window_render_ui(UiState* state) {
             {
                 float c_inner_w = ImGui::GetContentRegionAvail().x;
                 ImGui::TextColored(theme_accent_color(), "%s",
-                    tr(lang, "LIVE STREAMING (RTMP / RTMPS / SRT)", "ПРЯМА ТРАНСЛЯЦІЯ (RTMP / RTMPS / SRT)", "实时直播推流 (RTMP / RTMPS / SRT)", "LIVE-STREAMING (RTMP / RTMPS / SRT)", "DIFFUSION EN DIRECT (RTMP / RTMPS / SRT)", "TRANSMISJA NA ŻYWO (RTMP / RTMPS / SRT)"));
+                    blood_tr_ptr(224, lang));
                 ImGui::SameLine(c_inner_w - 110.0f);
                 ImVec4 air_col = state->stream_is_live ? ImVec4(0.96f, 0.22f, 0.28f, 1.0f) : ImVec4(0.45f, 0.52f, 0.64f, 1.0f);
                 ImGui::TextColored(air_col, "%s", state->stream_is_live
-                    ? tr(lang, "ON AIR", "В ЕФІРІ", "直播中", "AUF SENDUNG", "EN DIRECT", "NA ŻYWO")
-                    : tr(lang, "OFFLINE", "ОФЛАЙН", "未开播", "OFFLINE", "HORS LIGNE", "OFFLINE"));
+                    ? blood_tr_ptr(225, lang)
+                    : blood_tr_ptr(226, lang));
                 ImGui::Separator();
                 ImGui::Spacing();
 
                 char st_chk_lbl[160];
                 snprintf(st_chk_lbl, sizeof(st_chk_lbl), "%s (%s)##StEnChk",
-                    tr(lang, "Enable Live Streaming when pressing Start", "Увімкнути трансляцію при старті", "点击开始时同时直播", "Live-Streaming beim Start aktivieren", "Activer la diffusion au démarrage", "Włącz transmisję po starcie"),
+                    blood_tr_ptr(227, lang),
                     hk_st_rec);
                 if (ImGui::Checkbox(st_chk_lbl, &state->stream_enabled)) {
                     state->action_settings_changed = true;
                 }
                 ImGui::Spacing();
 
-                ImGui::TextDisabled("%s", tr(lang, "Platform Preset:", "Платформа:", "直播平台:", "Plattform:", "Plateforme :", "Platforma:"));
+                ImGui::TextDisabled("%s", blood_tr_ptr(228, lang));
                 float p_btn_w = (c_inner_w - st_gap * 3.0f) / 4.0f;
-                const char* svc_names[4] = { "YouTube", "Twitch", "Kick", tr(lang, "Custom", "Свій", "自定义", "Eigener", "Perso", "Własny") };
+                const char* svc_names[4] = { "YouTube", "Twitch", "Kick", blood_tr_ptr(229, lang) };
                 ImVec4 svc_cols[4] = {
                     ImVec4(0.86f, 0.15f, 0.15f, 1.0f),
                     ImVec4(0.56f, 0.27f, 0.96f, 1.0f),
@@ -4318,20 +3938,20 @@ void imgui_window_render_ui(UiState* state) {
                 ImGui::PopStyleVar();
 
                 ImGui::Spacing();
-                ImGui::TextDisabled("%s", tr(lang, "Ingest Server URL:", "Адреса сервера (RTMP/RTMPS/SRT):", "推流服务器地址:", "Server-URL:", "URL du serveur :", "Adres serwera:"));
+                ImGui::TextDisabled("%s", blood_tr_ptr(230, lang));
                 ImGui::SetNextItemWidth(c_inner_w);
                 ImGui::InputText("##StreamServerUrl", state->stream_url, sizeof(state->stream_url));
 
                 ImGui::Spacing();
-                ImGui::TextDisabled("%s", tr(lang, "Stream Key (keep secret):", "Ключ трансляції (не показуйте іншим):", "串流密钥 (请勿泄露):", "Stream-Schlüssel:", "Clé de diffusion :", "Klucz transmisji:"));
+                ImGui::TextDisabled("%s", blood_tr_ptr(231, lang));
                 float eye_w = 96.0f;
                 ImGui::SetNextItemWidth(c_inner_w - eye_w - st_gap);
                 ImGuiInputTextFlags key_flags = s_showStreamKey ? 0 : ImGuiInputTextFlags_Password;
                 ImGui::InputText("##StreamKeyInput", state->stream_key, sizeof(state->stream_key), key_flags);
                 ImGui::SameLine();
                 if (ImGui::Button(s_showStreamKey
-                        ? tr(lang, "Hide##Sk", "Сховати##Sk", "隐藏##Sk", "Verbergen##Sk", "Masquer##Sk", "Ukryj##Sk")
-                        : tr(lang, "Show##Sk", "Показати##Sk", "显示##Sk", "Zeigen##Sk", "Afficher##Sk", "Pokaż##Sk"),
+                        ? blood_tr_ptr(232, lang)
+                        : blood_tr_ptr(233, lang),
                         ImVec2(eye_w, 30.0f))) {
                     s_showStreamKey = !s_showStreamKey;
                 }
@@ -4340,21 +3960,21 @@ void imgui_window_render_ui(UiState* state) {
                 ImGui::Separator();
                 ImGui::Spacing();
                 ImGui::TextColored(theme_section_color(), "%s",
-                    tr(lang, "SCENES & TRANSITIONS", "СЦЕНИ ТА ПЕРЕХОДИ", "场景与转场", "SZENEN & ÜBERGÄNGE", "SCÈNES & TRANSITIONS", "SCENY I PRZEJŚCIA"));
+                    blood_tr_ptr(234, lang));
                 float sc_w = (c_inner_w - st_gap * 2.0f) / 3.0f;
                 if (s_streamActiveScene == 0) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.14f, 0.50f, 0.92f, 1.0f));
-                if (ImGui::Button(tr(lang, "Scene A: Screen##ScA", "Сцена A: Екран##ScA", "场景 A: 屏幕##ScA", "Szene A##ScA", "Scène A##ScA", "Scena A##ScA"), ImVec2(sc_w, 32.0f))) {
+                if (ImGui::Button(blood_tr_ptr(235, lang), ImVec2(sc_w, 32.0f))) {
                     if (s_streamActiveScene != 0) { s_streamActiveScene = 0; s_streamTransProg = 0.0f; }
                 }
                 if (s_streamActiveScene == 0) ImGui::PopStyleColor();
                 ImGui::SameLine();
                 if (s_streamActiveScene == 1) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.56f, 0.27f, 0.96f, 1.0f));
-                if (ImGui::Button(tr(lang, "Scene B: Cam+Widget##ScB", "Сцена B: Камера+Віджет##ScB", "场景 B: 相机+组件##ScB", "Szene B##ScB", "Scène B##ScB", "Scena B##ScB"), ImVec2(sc_w, 32.0f))) {
+                if (ImGui::Button(blood_tr_ptr(236, lang), ImVec2(sc_w, 32.0f))) {
                     if (s_streamActiveScene != 1) { s_streamActiveScene = 1; s_streamTransProg = 0.0f; }
                 }
                 if (s_streamActiveScene == 1) ImGui::PopStyleColor();
                 ImGui::SameLine();
-                if (ImGui::Button(tr(lang, "Switch Scene##SwSc", "Перемкнути сцену##SwSc", "切换场景##SwSc", "Wechseln##SwSc", "Basculer##SwSc", "Przełącz##SwSc"), ImVec2(sc_w, 32.0f))) {
+                if (ImGui::Button(blood_tr_ptr(237, lang), ImVec2(sc_w, 32.0f))) {
                     s_streamActiveScene = 1 - s_streamActiveScene;
                     s_streamTransProg = 0.0f;
                 }
@@ -4370,8 +3990,8 @@ void imgui_window_render_ui(UiState* state) {
                 ImGui::Separator();
                 ImGui::Spacing();
                 ImGui::TextColored(theme_section_color(), "%s",
-                    tr(lang, "WEB WIDGET & OVERLAY LAYER", "ШАР ВІДЖЕТУ / САЙТУ (OVERLAY)", "网页挂件叠加层", "WEB-WIDGET-EBENE", "COUCHE WIDGET WEB", "WARSTWA WIDŻETU WEB"));
-                ImGui::Checkbox(tr(lang, "Enable Web Widget Layer##WdEn", "Увімкнути веб-віджет на сцені##WdEn", "启用网页挂件##WdEn", "Widget aktivieren##WdEn", "Activer le widget##WdEn", "Włącz widżet##WdEn"), &s_widgetEnabled);
+                    blood_tr_ptr(238, lang));
+                ImGui::Checkbox(blood_tr_ptr(239, lang), &s_widgetEnabled);
                 if (s_widgetEnabled) {
                     ImGui::SetNextItemWidth(c_inner_w);
                     ImGui::InputTextWithHint("##WdUrl", "https://streamlabs.com/alert-box/...", s_widgetUrl, sizeof(s_widgetUrl));
@@ -4391,15 +4011,15 @@ void imgui_window_render_ui(UiState* state) {
                 ImGui::Separator();
                 ImGui::Spacing();
 
-                if (ImGui::Checkbox(tr(lang, "Save local backup video file while streaming", "Зберігати локальну копію відео на ПК під час ефіру", "直播同时在本地保存录像", "Während des Streams lokal aufzeichnen", "Enregistrer une copie locale pendant le live", "Zapisuj lokalną kopię podczas transmisji"), &state->stream_record_local)) {
+                if (ImGui::Checkbox(blood_tr_ptr(240, lang), &state->stream_record_local)) {
                     state->action_settings_changed = true;
                 }
-                ImGui::Checkbox(tr(lang, "Low-Latency Mode##StLL", "Мінімальна затримка##StLL", "低延迟模式##StLL", "Geringe Latenz##StLL", "Faible latence##StLL", "Niskie opóźnienie##StLL"), &s_streamLowLatency);
+                ImGui::Checkbox(blood_tr_ptr(241, lang), &s_streamLowLatency);
                 ImGui::SameLine();
-                ImGui::Checkbox(tr(lang, "Auto-Reconnect##StRC", "Авто-перепідключення##StRC", "自动重连##StRC", "Auto-Reconnect##StRC", "Reconnexion auto##StRC", "Auto-ponów##StRC"), &s_streamReconnect);
+                ImGui::Checkbox(blood_tr_ptr(242, lang), &s_streamReconnect);
 
                 ImGui::SetNextItemWidth(c_inner_w);
-                ImGui::SliderInt("##StreamBitrate", &state->stream_bitrate_kbps, 1500, 12000, tr(lang, "Stream Bitrate: %d kbps", "Бітрейт ефіру: %d kbps", "推流码率: %d kbps", "Stream-Bitrate: %d kbps", "Débit : %d kbps", "Bitrate: %d kbps"));
+                ImGui::SliderInt("##StreamBitrate", &state->stream_bitrate_kbps, 1500, 12000, blood_tr_ptr(243, lang));
                 const char* rc_modes[2] = { "CBR", "VBR" };
                 ImGui::SetNextItemWidth((c_inner_w - st_gap * 2.0f) / 3.0f);
                 ImGui::Combo("##StRc", &s_streamRc, rc_modes, 2);
@@ -4430,7 +4050,7 @@ void imgui_window_render_ui(UiState* state) {
                     ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
                     char live_lbl[128];
                     snprintf(live_lbl, sizeof(live_lbl), "%s (%s)##GoLiveBtn",
-                        tr(lang, "GO LIVE", "ПОЧАТИ ЕФІР", "开始直播", "LIVE GEHEN", "PASSER EN DIRECT", "ROZPOCZNIJ LIVE"), hk_st_live);
+                        blood_tr_ptr(244, lang), hk_st_live);
                     if (ImGui::Button(ic("\xEE\x9C\x81", live_lbl), ImVec2(act_w, 44.0f))) {
                         state->stream_enabled = true;
                         state->action_start_requested = true;
@@ -4442,7 +4062,7 @@ void imgui_window_render_ui(UiState* state) {
                     ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
                     char end_lbl[128];
                     snprintf(end_lbl, sizeof(end_lbl), "%s (%s)##EndLiveBtn",
-                        tr(lang, "END STREAM", "ЗАВЕРШИТИ ЕФІР", "结束直播", "STREAM BEENDEN", "ARRÊTER LE DIRECT", "ZAKOŃCZ LIVE"), hk_st_live);
+                        blood_tr_ptr(245, lang), hk_st_live);
                     if (ImGui::Button(ic("\xEE\x9C\x9A", end_lbl), ImVec2(act_w, 44.0f))) {
                         state->action_stop_requested = true;
                     }
@@ -4459,7 +4079,7 @@ void imgui_window_render_ui(UiState* state) {
             {
                 float r_w = ImGui::GetContentRegionAvail().x;
                 ImGui::TextColored(theme_section_color(), "%s",
-                    tr(lang, "LIVE TELEMETRY", "СТАН ТРАНСЛЯЦІЇ", "推流状态", "STREAM-STATUS", "ÉTAT DU DIRECT", "STATUS TRANSMISJI"));
+                    blood_tr_ptr(246, lang));
                 ImGui::Separator();
                 ImGui::Spacing();
 
@@ -4470,38 +4090,32 @@ void imgui_window_render_ui(UiState* state) {
                 snprintf(s_fps, sizeof(s_fps), "%.1f / %d", state->current_fps, state->target_fps);
                 snprintf(s_drop, sizeof(s_drop), "%llu", (unsigned long long)state->dropped_frames);
 
-                draw_telemetry_badge("st_time", tr(lang, "Time", "Час", "时长", "Zeit", "Durée", "Czas"), s_time, state->stream_is_live ? ImVec4(0.96f, 0.25f, 0.30f, 1.0f) : theme_accent_color(), r_w, 46.0f);
+                draw_telemetry_badge("st_time", blood_tr_ptr(247, lang), s_time, state->stream_is_live ? ImVec4(0.96f, 0.25f, 0.30f, 1.0f) : theme_accent_color(), r_w, 46.0f);
                 ImGui::Spacing();
-                draw_telemetry_badge("st_br", tr(lang, "Bitrate", "Бітрейт", "码率", "Bitrate", "Débit", "Bitrate"), s_br, ImVec4(0.20f, 0.80f, 0.46f, 1.0f), r_w, 46.0f);
+                draw_telemetry_badge("st_br", blood_tr_ptr(248, lang), s_br, ImVec4(0.20f, 0.80f, 0.46f, 1.0f), r_w, 46.0f);
                 ImGui::Spacing();
                 draw_telemetry_badge("st_fps", "FPS", s_fps, ImVec4(0.96f, 0.76f, 0.24f, 1.0f), r_w, 46.0f);
                 ImGui::Spacing();
-                draw_telemetry_badge("st_drop", tr(lang, "Dropped", "Пропущено", "丢帧", "Verworfen", "Perdues", "Pominięto"), s_drop, state->dropped_frames > 0 ? ImVec4(0.96f, 0.30f, 0.30f, 1.0f) : ImVec4(0.55f, 0.64f, 0.76f, 1.0f), r_w, 46.0f);
+                draw_telemetry_badge("st_drop", blood_tr_ptr(249, lang), s_drop, state->dropped_frames > 0 ? ImVec4(0.96f, 0.30f, 0.30f, 1.0f) : ImVec4(0.55f, 0.64f, 0.76f, 1.0f), r_w, 46.0f);
 
                 ImGui::Spacing();
                 ImGui::Separator();
                 ImGui::Spacing();
                 ImGui::TextColored(theme_section_color(), "%s",
-                    tr(lang, "QUICK TIPS", "ПОРАДИ ДЛЯ ЕФІРУ", "推荐设置", "TIPPS", "CONSEILS", "WSKAZÓWKI"));
+                    blood_tr_ptr(250, lang));
                 ImGui::Spacing();
-                ImGui::TextWrapped("%s", tr(lang,
-                    "LifeScreen streams using the exact same Zero-Copy GPU encoder as local recording, so CPU overhead is nearly 0%.",
-                    "Трансляція використовує той самий Zero-Copy GPU кодувальник, що й запис — навантаження на процесор майже 0%.",
-                    "直播与录像共享同一个零拷贝 GPU 编码器，几乎不额外占用 CPU。",
-                    "Der Stream nutzt denselben Zero-Copy-GPU-Encoder wie die Aufnahme.",
-                    "Le direct utilise le même encodeur GPU Zero-Copy que l'enregistrement.",
-                    "Transmisja używa tego samego enkodera GPU Zero-Copy co nagrywanie."));
+                ImGui::TextWrapped("%s", blood_tr_ptr(251, lang));
                 ImGui::Spacing();
-                ImGui::TextDisabled("%s", tr(lang, "720p 30 FPS: 3000 kbps", "720p 30 FPS: 3000 kbps", "720p 30 FPS: 3000 kbps", "720p 30 FPS: 3000 kbps", "720p 30 FPS: 3000 kbps", "720p 30 FPS: 3000 kbps"));
-                ImGui::TextDisabled("%s", tr(lang, "720p 60 FPS: 4500 kbps", "720p 60 FPS: 4500 kbps", "720p 60 FPS: 4500 kbps", "720p 60 FPS: 4500 kbps", "720p 60 FPS: 4500 kbps", "720p 60 FPS: 4500 kbps"));
-                ImGui::TextDisabled("%s", tr(lang, "1080p 60 FPS: 6000-8000 kbps", "1080p 60 FPS: 6000-8000 kbps", "1080p 60 FPS: 6000-8000 kbps", "1080p 60 FPS: 6000-8000 kbps", "1080p 60 FPS: 6000-8000 kbps", "1080p 60 FPS: 6000-8000 kbps"));
+                ImGui::TextDisabled("%s", blood_tr_ptr(252, lang));
+                ImGui::TextDisabled("%s", blood_tr_ptr(253, lang));
+                ImGui::TextDisabled("%s", blood_tr_ptr(254, lang));
             }
             ImGui::EndChild();
             ImGui::PopStyleColor();
             ImGui::EndTabItem();
         }
 
-        if (ImGui::BeginTabItem(ic("\xEE\x9C\xA2", tr(lang, "Screenshots", "Скріншоти", "截图", "Screenshots", "Captures", "Zrzuty")))) {
+        if (ImGui::BeginTabItem(ic("\xEE\x9C\xA2", blood_tr_ptr(255, lang)))) {
             static int s_shotTool = 0;
             static float s_shotColor[4] = { 0.96f, 0.22f, 0.28f, 1.0f };
             static float s_shotThick = 4.0f;
@@ -4564,13 +4178,7 @@ void imgui_window_render_ui(UiState* state) {
                         ImGui::SetMouseCursor(ImGuiMouseCursor_Arrow);
                     }
                 } else {
-                    const char* empty_msg = tr(lang,
-                        "Take a Full Screen or Region screenshot to start editing, blurring, and annotating",
-                        "Зробіть знімок усього екрана або частини, щоб покращити, підкреслити чи заблюрити",
-                        "截取全屏或选区即可开始编辑、打码和标注",
-                        "Vollbild- oder Bereichs-Screenshot erstellen zum Bearbeiten",
-                        "Prenez une capture pour éditer, flouter et annoter",
-                        "Zrób zrzut ekranu, aby edytować, rozmazać i zaznaczyć");
+                    const char* empty_msg = blood_tr_ptr(256, lang);
                     ImVec2 tsz = ImGui::CalcTextSize(empty_msg);
                     ImGui::SetCursorPosX((cav.x - tsz.x) * 0.5f);
                     ImGui::SetCursorPosY((cav.y - tsz.y) * 0.5f);
@@ -4586,33 +4194,33 @@ void imgui_window_render_ui(UiState* state) {
             ImGui::BeginChild("ShotToolsCard", ImVec2(sh_side_w, sh_h), true);
             {
                 float tw = ImGui::GetContentRegionAvail().x;
-                ImGui::TextColored(theme_accent_color(), "%s", tr(lang, "SCREENSHOT STUDIO", "СТУДІЯ СКРІНШОТІВ", "截图工作室", "SCREENSHOT-STUDIO", "STUDIO CAPTURES", "STUDIO ZRZUTÓW"));
+                ImGui::TextColored(theme_accent_color(), "%s", blood_tr_ptr(257, lang));
                 ImGui::Separator();
                 ImGui::Spacing();
 
                 float cap_w = (tw - sh_gap) * 0.5f;
                 ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.14f, 0.48f, 0.88f, 1.0f));
                 ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
-                if (ImGui::Button(tr(lang, "Full Screen", "Весь екран", "全屏", "Vollbild", "Plein écran", "Pełny ekran"), ImVec2(cap_w, 30.0f))) {
+                if (ImGui::Button(blood_tr_ptr(258, lang), ImVec2(cap_w, 30.0f))) {
                     screenshot_capture_fullscreen();
                     s_shotStatus[0] = '\0';
                 }
                 ImGui::SameLine();
-                if (ImGui::Button(tr(lang, "Region Snip", "Область", "选区", "Bereich", "Zone", "Obszar"), ImVec2(cap_w, 30.0f))) {
+                if (ImGui::Button(blood_tr_ptr(259, lang), ImVec2(cap_w, 30.0f))) {
                     screenshot_capture_region_interactive(g_hWnd);
                     s_shotStatus[0] = '\0';
                 }
                 ImGui::PopStyleColor(2);
 
                 ImGui::Spacing();
-                ImGui::TextDisabled("%s", tr(lang, "Annotation & Blur Tools:", "Інструменти (малювання / блюр):", "标注与模糊工具:", "Werkzeuge:", "Outils :", "Narzędzia:"));
+                ImGui::TextDisabled("%s", blood_tr_ptr(260, lang));
                 const char* tnames[6] = {
-                    tr(lang, "Pen", "Перо", "画笔", "Stift", "Stylo", "Pióro"),
-                    tr(lang, "Marker", "Маркер", "荧光笔", "Marker", "Surlign.", "Marker"),
-                    tr(lang, "Line", "Лінія", "直线", "Linie", "Ligne", "Linia"),
-                    tr(lang, "Arrow", "Стрілка", "箭头", "Pfeil", "Flèche", "Strzałka"),
-                    tr(lang, "Box", "Рамка", "方框", "Rahmen", "Cadre", "Ramka"),
-                    tr(lang, "Blur", "Блюр", "打码", "Unscharf", "Flou", "Rozmyj")
+                    blood_tr_ptr(261, lang),
+                    blood_tr_ptr(262, lang),
+                    blood_tr_ptr(263, lang),
+                    blood_tr_ptr(264, lang),
+                    blood_tr_ptr(265, lang),
+                    blood_tr_ptr(266, lang)
                 };
                 float tb_w = (tw - sh_gap * 2.0f) / 3.0f;
                 for (int ti = 0; ti < 6; ti++) {
@@ -4629,16 +4237,16 @@ void imgui_window_render_ui(UiState* state) {
                 }
 
                 ImGui::Spacing();
-                ImGui::ColorEdit4(tr(lang, "Color##Sh", "Колір##Sh", "颜色##Sh", "Farbe##Sh", "Couleur##Sh", "Kolor##Sh"), s_shotColor, ImGuiColorEditFlags_NoInputs);
+                ImGui::ColorEdit4(blood_tr_ptr(267, lang), s_shotColor, ImGuiColorEditFlags_NoInputs);
                 ImGui::SameLine();
                 ImGui::SetNextItemWidth(-1.0f);
-                ImGui::SliderFloat("##ShThick", &s_shotThick, 2.0f, 20.0f, tr(lang, "Size: %.0f px", "Розмір: %.0f px", "粗细: %.0f px", "Größe: %.0f px", "Taille : %.0f px", "Rozmiar: %.0f px"));
+                ImGui::SliderFloat("##ShThick", &s_shotThick, 2.0f, 20.0f, blood_tr_ptr(268, lang));
 
-                if (ImGui::Button(tr(lang, "Undo", "Назад", "撤销", "Rückg.", "Annuler", "Cofnij"), ImVec2(cap_w, 24.0f))) {
+                if (ImGui::Button(blood_tr_ptr(269, lang), ImVec2(cap_w, 24.0f))) {
                     screenshot_undo_annotation();
                 }
                 ImGui::SameLine();
-                if (ImGui::Button(tr(lang, "Clear", "Очистити", "清空", "Leeren", "Effacer", "Wyczyść"), ImVec2(cap_w, 24.0f))) {
+                if (ImGui::Button(blood_tr_ptr(270, lang), ImVec2(cap_w, 24.0f))) {
                     screenshot_clear_annotations();
                 }
 
@@ -4646,29 +4254,29 @@ void imgui_window_render_ui(UiState* state) {
                 ImGui::Separator();
                 ImGui::Spacing();
 
-                ImGui::TextDisabled("%s", tr(lang, "Enhancement & Effects:", "Покращення та ефекти:", "画质增强与滤镜:", "Bildverbesserung:", "Amélioration :", "Poprawa obrazu:"));
+                ImGui::TextDisabled("%s", blood_tr_ptr(271, lang));
                 const char* spresets[6] = {
-                    tr(lang, "Original", "Оригінал", "原图", "Original", "Original", "Oryginał"),
-                    tr(lang, "Warm", "Теплий", "暖色", "Warm", "Chaud", "Ciepły"),
-                    tr(lang, "Cool", "Холодний", "冷色", "Kühl", "Froid", "Chłodny"),
-                    tr(lang, "B&W", "Ч/Б", "黑白", "S/W", "N&B", "Cz-B"),
-                    tr(lang, "Sepia", "Сепія", "复古", "Sepia", "Sépia", "Sepia"),
-                    tr(lang, "Invert", "Інверсія", "反色", "Invert.", "Inverser", "Negatyw")
+                    blood_tr_ptr(272, lang),
+                    blood_tr_ptr(273, lang),
+                    blood_tr_ptr(274, lang),
+                    blood_tr_ptr(275, lang),
+                    blood_tr_ptr(276, lang),
+                    blood_tr_ptr(277, lang)
                 };
                 ImGui::SetNextItemWidth(-1.0f);
                 ImGui::Combo("##ShPreset", &s_shotFilters.color_preset, spresets, 6);
                 ImGui::SetNextItemWidth(-1.0f);
-                ImGui::SliderFloat("##ShBr", &s_shotFilters.brightness, -0.4f, 0.4f, tr(lang, "Brightness: %+.2f", "Яскравість: %+.2f", "亮度: %+.2f", "Helligk.: %+.2f", "Luminosité : %+.2f", "Jasność: %+.2f"));
+                ImGui::SliderFloat("##ShBr", &s_shotFilters.brightness, -0.4f, 0.4f, blood_tr_ptr(278, lang));
                 ImGui::SetNextItemWidth(-1.0f);
-                ImGui::SliderFloat("##ShCt", &s_shotFilters.contrast, 0.5f, 1.8f, tr(lang, "Contrast: %.2f", "Контраст: %.2f", "对比度: %.2f", "Kontrast: %.2f", "Contraste : %.2f", "Kontrast: %.2f"));
+                ImGui::SliderFloat("##ShCt", &s_shotFilters.contrast, 0.5f, 1.8f, blood_tr_ptr(279, lang));
                 ImGui::SetNextItemWidth(-1.0f);
-                ImGui::SliderFloat("##ShSt", &s_shotFilters.saturation, 0.0f, 2.0f, tr(lang, "Saturation: %.2f", "Насиченість: %.2f", "饱和度: %.2f", "Sättigung: %.2f", "Saturation : %.2f", "Nasycenie: %.2f"));
+                ImGui::SliderFloat("##ShSt", &s_shotFilters.saturation, 0.0f, 2.0f, blood_tr_ptr(280, lang));
                 ImGui::SetNextItemWidth(-1.0f);
-                ImGui::SliderFloat("##ShSharp", &s_shotFilters.sharpness, 0.0f, 1.0f, tr(lang, "Sharpness: %.2f", "Різкість: %.2f", "锐度: %.2f", "Schärfe: %.2f", "Netteté : %.2f", "Ostrość: %.2f"));
+                ImGui::SliderFloat("##ShSharp", &s_shotFilters.sharpness, 0.0f, 1.0f, blood_tr_ptr(281, lang));
                 ImGui::SetNextItemWidth(-1.0f);
-                ImGui::SliderFloat("##ShVig", &s_shotFilters.vignette, 0.0f, 1.0f, tr(lang, "Vignette: %.2f", "Віньєтка: %.2f", "暗角: %.2f", "Vignette: %.2f", "Vignette : %.2f", "Winieta: %.2f"));
+                ImGui::SliderFloat("##ShVig", &s_shotFilters.vignette, 0.0f, 1.0f, blood_tr_ptr(282, lang));
                 float fx_w = (tw - sh_gap * 2.0f) / 3.0f;
-                if (ImGui::Button(tr(lang, "Auto##ShFx", "Авто##ShFx", "自动##ShFx", "Auto##ShFx", "Auto##ShFx", "Auto##ShFx"), ImVec2(fx_w, 26.0f))) {
+                if (ImGui::Button(blood_tr_ptr(283, lang), ImVec2(fx_w, 26.0f))) {
                     s_shotFilters.brightness = 0.04f;
                     s_shotFilters.contrast = 1.12f;
                     s_shotFilters.saturation = 1.15f;
@@ -4677,7 +4285,7 @@ void imgui_window_render_ui(UiState* state) {
                     s_shotFilters.color_preset = 0;
                 }
                 ImGui::SameLine();
-                if (ImGui::Button(tr(lang, "Cinema##ShFx", "Кіно##ShFx", "电影##ShFx", "Kino##ShFx", "Ciné##ShFx", "Kino##ShFx"), ImVec2(fx_w, 26.0f))) {
+                if (ImGui::Button(blood_tr_ptr(284, lang), ImVec2(fx_w, 26.0f))) {
                     s_shotFilters.brightness = -0.02f;
                     s_shotFilters.contrast = 1.24f;
                     s_shotFilters.saturation = 1.08f;
@@ -4686,7 +4294,7 @@ void imgui_window_render_ui(UiState* state) {
                     s_shotFilters.color_preset = 2;
                 }
                 ImGui::SameLine();
-                if (ImGui::Button(tr(lang, "Reset##ShFx", "Скинути##ShFx", "重置##ShFx", "Reset##ShFx", "RAZ##ShFx", "Reset##ShFx"), ImVec2(fx_w, 26.0f))) {
+                if (ImGui::Button(blood_tr_ptr(285, lang), ImVec2(fx_w, 26.0f))) {
                     s_shotFilters.brightness = 0.0f;
                     s_shotFilters.contrast = 1.0f;
                     s_shotFilters.saturation = 1.0f;
@@ -4694,28 +4302,28 @@ void imgui_window_render_ui(UiState* state) {
                     s_shotFilters.vignette = 0.0f;
                     s_shotFilters.color_preset = 0;
                 }
-                ImGui::TextDisabled(tr(lang, "Layers/Annotations: %d", "Анотацій: %d", "标注数: %d", "Ebenen: %d", "Annotations : %d", "Adnotacji: %d"), screenshot_get_annotation_count());
+                ImGui::TextDisabled(blood_tr_ptr(286, lang), screenshot_get_annotation_count());
                 ImGui::SetNextItemWidth(-1.0f);
-                ImGui::SliderFloat("##ShSp", &s_shotFilters.sharpness, 0.0f, 1.0f, tr(lang, "Sharpness: %.2f", "Різкість: %.2f", "锐度: %.2f", "Schärfe: %.2f", "Netteté : %.2f", "Ostrość: %.2f"));
+                ImGui::SliderFloat("##ShSp", &s_shotFilters.sharpness, 0.0f, 1.0f, blood_tr_ptr(287, lang));
                 ImGui::SetNextItemWidth(-1.0f);
-                ImGui::SliderFloat("##ShVg", &s_shotFilters.vignette, 0.0f, 1.0f, tr(lang, "Vignette: %.2f", "Віньєтка: %.2f", "暗角: %.2f", "Vignette: %.2f", "Vignette : %.2f", "Winieta: %.2f"));
+                ImGui::SliderFloat("##ShVg", &s_shotFilters.vignette, 0.0f, 1.0f, blood_tr_ptr(288, lang));
 
                 ImGui::Spacing();
                 ImGui::BeginDisabled(!screenshot_has_image());
                 ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.12f, 0.62f, 0.36f, 1.0f));
                 ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
-                if (ImGui::Button(tr(lang, "Save PNG", "Зберегти PNG", "保存 PNG", "PNG speichern", "Sauver PNG", "Zapisz PNG"), ImVec2(cap_w, 30.0f))) {
+                if (ImGui::Button(blood_tr_ptr(289, lang), ImVec2(cap_w, 30.0f))) {
                     char spath[512] = { 0 };
                     if (screenshot_save_png(state->output_dir, spath, sizeof(spath))) {
-                        snprintf(s_shotStatus, sizeof(s_shotStatus), "%s", tr(lang, "Saved PNG!", "PNG збережено!", "已保存 PNG！", "Gespeichert!", "Sauvegardé !", "Zapisano!"));
+                        snprintf(s_shotStatus, sizeof(s_shotStatus), "%s", blood_tr_ptr(290, lang));
                         show_saved_recording_toast(spath, state->output_dir, 0.0, lang);
                     }
                 }
                 ImGui::PopStyleColor(2);
                 ImGui::SameLine();
-                if (ImGui::Button(tr(lang, "Copy (Ctrl+V)", "Копіювати", "复制", "Kopieren", "Copier", "Kopiuj"), ImVec2(cap_w, 30.0f))) {
+                if (ImGui::Button(blood_tr_ptr(291, lang), ImVec2(cap_w, 30.0f))) {
                     if (screenshot_copy_to_clipboard(g_hWnd)) {
-                        snprintf(s_shotStatus, sizeof(s_shotStatus), "%s", tr(lang, "Copied to clipboard!", "Скопійовано в буфер!", "已复制！", "Kopiert!", "Copié !", "Skopiowano!"));
+                        snprintf(s_shotStatus, sizeof(s_shotStatus), "%s", blood_tr_ptr(292, lang));
                     }
                 }
                 ImGui::EndDisabled();
@@ -4729,34 +4337,22 @@ void imgui_window_render_ui(UiState* state) {
             ImGui::EndTabItem();
         }
 
-        if (ImGui::BeginTabItem(ic("\xEE\x9C\x93", tr(lang, "Settings", "Налаштування", "设置", "Einstellungen", "Paramètres", "Ustawienia")))) {
+        if (ImGui::BeginTabItem(ic("\xEE\x9C\x93", blood_tr_ptr(293, lang)))) {
             ImGui::Spacing();
 
             if (ImGui::BeginTabBar("SettingsSubTabs")) {
-                if (ImGui::BeginTabItem(ic("\xEE\x9F\x88", tr(lang, "Video & Encoder", "Відео та Енкодер", "视频与编码器", "Video & Encoder", "Vidéo & Encodeur", "Wideo i Enkoder")))) {
+                if (ImGui::BeginTabItem(ic("\xEE\x9F\x88", blood_tr_ptr(294, lang)))) {
                     ImGui::Spacing();
                     ImGui::PushStyleColor(ImGuiCol_ChildBg, theme_card_bg());
                     ImGui::BeginChild("VideoSettingsCard", ImVec2(0, 0), true);
                     {
                         ImGui::TextColored(theme_section_color(), "%s",
-                            tr(lang,
-                                "Video & Resolution Settings:",
-                                "Параметри відео та роздільна здатність:",
-                                "视频与分辨率设置:",
-                                "Video- & Auflösungseinstellungen:",
-                                "Paramètres vidéo et résolution :",
-                                "Ustawienia wideo i rozdzielczości:"));
+                            blood_tr_ptr(295, lang));
                         ImGui::Spacing();
 
                         // Mouse Cursor Capture toggle
                         if (ImGui::Checkbox(
-                            tr(lang,
-                                "Capture Mouse Cursor in Video",
-                                "Захоплювати курсор миші у відео",
-                                "在视频中捕获鼠标指针",
-                                "Mauszeiger im Video aufnehmen",
-                                "Capturer le curseur de la souris",
-                                "Przechwytuj kursor myszy w wideo"),
+                            blood_tr_ptr(296, lang),
                             &state->capture_cursor)) {
                             state->action_settings_changed = true;
                         }
@@ -4764,60 +4360,36 @@ void imgui_window_render_ui(UiState* state) {
 
                         // Output Resolution Scaler
                         const char* res_labels[] = {
-                            tr(lang, "Native (Match screen)", "Рідна (як на екрані)", "原生分辨率 (与屏幕一致)", "Nativ (Wie Bildschirm)", "Natif (Comme l'écran)", "Natywna (jak ekran)"),
+                            blood_tr_ptr(297, lang),
                             "1080p (1920x1080) Full HD",
                             "720p (1280x720) HD",
                             "480p (854x480) SD"
                         };
                         if (ImGui::Combo(
-                            tr(lang, "Output Resolution", "Роздільна здатність запису", "输出分辨率", "Ausgabeauflösung", "Résolution de sortie", "Rozdzielczość wyjściowa"),
+                            blood_tr_ptr(298, lang),
                             &state->output_resolution, res_labels, 4)) {
                             state->action_settings_changed = true;
                         }
 
                         // Color Range Selector
                         const char* color_range_labels[] = {
-                            tr(lang,
-                                "Limited (BT.709 TV 16-235) - Standard Broadcast & Players",
-                                "Обмежений (BT.709 TV 16-235) - Стандарт відео, точні насичені кольори",
-                                "有限范围 (BT.709 TV 16-235) - 播放器标准色彩",
-                                "Begrenzt (BT.709 TV 16-235) - Standard für Player",
-                                "Limité (BT.709 TV 16-235) - Standard vidéo",
-                                "Ograniczony (BT.709 TV 16-235) - Standard wideo"),
-                            tr(lang,
-                                "Full (Full Range PC 0-255) - PC Full Dynamic Range",
-                                "Повний (Full Range PC 0-255) - Повний діапазон ПК",
-                                "完全范围 (Full Range PC 0-255) - PC 全动态范围",
-                                "Voll (Full Range PC 0-255) - Voller PC-Farbbereich",
-                                "Complet (Full Range PC 0-255) - Plage complète PC",
-                                "Pełny (Full Range PC 0-255) - Pełny zakres PC")
+                            blood_tr_ptr(299, lang),
+                            blood_tr_ptr(300, lang)
                         };
                         if (ImGui::Combo(
-                            tr(lang, "Color Range", "Колірний діапазон", "色彩范围", "Farbbereich", "Plage de couleurs", "Zakres kolorów"),
+                            blood_tr_ptr(301, lang),
                             &state->color_range, color_range_labels, 2)) {
                             state->action_settings_changed = true;
                         }
 
                         bool low_end_changed = false;
                         if (ImGui::Checkbox(
-                                tr(lang,
-                                    "Weak PC Mode (Pentium / 2GB RAM)",
-                                    "Режим слабкого ПК (Pentium / 2 ГБ ОЗП)",
-                                    "弱电脑模式 (奔腾 / 2GB 内存)",
-                                    "Schwacher PC Modus (Pentium / 2GB RAM)",
-                                    "Mode PC faible (Pentium / 2 Go RAM)",
-                                    "Tryb słabego PC (Pentium / 2GB RAM)"),
+                                blood_tr_ptr(302, lang),
                                 &state->low_end_mode)) {
                             low_end_changed = true;
                         }
                         ImGui::TextDisabled("%s",
-                            tr(lang,
-                                "  Optimized for 2GB RAM & Pentium iGPU: 1080p + 30 FPS with hardware GPU encoding.",
-                                "  Оптимізовано для 2 ГБ ОЗП та Pentium iGPU: 1080p + 30 FPS з апаратним кодуванням.",
-                                "  针对 2GB 内存与奔腾核显优化: 1080p + 30 FPS 硬件加速编码。",
-                                "  Optimiert für 2GB RAM & Pentium iGPU: 1080p + 30 FPS mit Hardware-GPU-Codierung.",
-                                "  Optimisé pour 2 Go RAM & Pentium iGPU : 1080p + 30 FPS avec encodage matériel GPU.",
-                                "  Zoptymalizowano dla 2GB RAM i Pentium iGPU: 1080p + 30 FPS ze sprzętowym kodowaniem GPU."));
+                            blood_tr_ptr(303, lang));
                         if (low_end_changed) {
                             state->action_settings_changed = true;
                             if (state->low_end_mode) {
@@ -4842,13 +4414,7 @@ void imgui_window_render_ui(UiState* state) {
                         ImGui::Spacing();
 
                         ImGui::TextColored(theme_section_color(), "%s",
-                            tr(lang,
-                                "GPU Hardware Capabilities:",
-                                "Апаратні можливості GPU:",
-                                "GPU 硬件加速编码:",
-                                "GPU-Hardwarebeschleunigung:",
-                                "Capacités matérielles GPU :",
-                                "Możliwości sprzętowe GPU:"));
+                            blood_tr_ptr(304, lang));
                         ImGui::Spacing();
 
                         // 1. Dynamic filtered backends based on detected hardware
@@ -4901,7 +4467,7 @@ void imgui_window_render_ui(UiState* state) {
                         }
 
                         if (ImGui::Combo(
-                            tr(lang, "Encoder Engine", "Рушій енкодера", "编码引擎与架构", "Encoder-Engine", "Moteur d'encodage", "Silnik enkodera"),
+                            blood_tr_ptr(305, lang),
                             &current_filtered_idx, avail_labels, avail_count)) {
                             state->encoder_choice = avail_ids[current_filtered_idx];
                             state->action_settings_changed = true;
@@ -4917,26 +4483,14 @@ void imgui_window_render_ui(UiState* state) {
 
                         if (current_is_supported) {
                             ImGui::TextColored(ImVec4(0.20f, 0.85f, 0.35f, 1.00f), "%s",
-                                tr(lang,
-                                    "  [OK] Supported by your hardware and verified.",
-                                    "  [OK] Повністю підтримується вашим обладнанням та готовий до роботи.",
-                                    "  [OK] 经检测受硬件完全支持。",
-                                    "  [OK] Von Ihrer Hardware unterstützt und geprüft.",
-                                    "  [OK] Pris en charge par votre matériel et vérifié.",
-                                    "  [OK] Obsługiwane przez twój sprzęt i zweryfikowane."));
+                                blood_tr_ptr(306, lang));
                         } else {
                             ImGui::TextColored(ImVec4(1.00f, 0.40f, 0.20f, 1.00f), "%s",
-                                tr(lang,
-                                    "  [WARNING] Not supported by this GPU (e.g. MX330 lacks NVENC). Fallback will be used.",
-                                    "  [УВАГА] Не підтримується цим GPU (наприклад, у MX330 немає NVENC). Запис перейде на CPU.",
-                                    "  [警告] 当前 GPU 不支持此编码器 (例如 MX330 缺少 NVENC 模块)。将使用备用方案。",
-                                    "  [WARNUNG] Wird von dieser GPU nicht unterstützt. Fallback wird verwendet.",
-                                    "  [AVERTISSEMENT] Non pris en charge par ce GPU. Le repli sera utilisé.",
-                                    "  [OSTRZEŻENIE] Nieobsługiwane przez ten GPU. Zostanie użyty fallback."));
+                                blood_tr_ptr(307, lang));
                         }
 
                         if (ImGui::Checkbox(
-                            tr(lang, "Show unsupported encoders", "Показати непідтримувані рушії", "显示不支持的编码器", "Nicht unterstützte Encoder anzeigen", "Afficher les encodeurs non pris en charge", "Pokaż nieobsługiwane enkodery"),
+                            blood_tr_ptr(308, lang),
                             &s_show_all_encoders)) {
                         }
 
@@ -4945,60 +4499,54 @@ void imgui_window_render_ui(UiState* state) {
                         ImGui::Spacing();
 
                         ImGui::TextColored(ImVec4(0.20f, 0.65f, 1.00f, 1.00f), "%s",
-                            tr(lang,
-                                "Encoder Specific Settings:",
-                                "Індивідуальні налаштування кодека:",
-                                "当前编码器专用设置:",
-                                "Encoder-spezifische Einstellungen:",
-                                "Paramètres spécifiques à l'encodeur :",
-                                "Ustawienia wybranego enkodera:"));
+                            blood_tr_ptr(309, lang));
                         ImGui::Spacing();
 
                         if (state->encoder_choice == 0 || state->encoder_choice == 1) {
                             const char* qsv_presets[] = { "veryfast", "faster", "fast", "medium", "slow" };
-                            if (ImGui::Combo(tr(lang, "QuickSync Preset", "Пресет QuickSync", "QuickSync 预设", "QuickSync Preset", "Préréglage QuickSync", "Preset QuickSync"), &state->qsv_preset, qsv_presets, 5)) {
+                            if (ImGui::Combo(blood_tr_ptr(310, lang), &state->qsv_preset, qsv_presets, 5)) {
                                 state->action_settings_changed = true;
                             }
-                            if (ImGui::Checkbox(tr(lang, "Low Power Mode (Intel VDENC Fixed-Function ASIC)", "Режим енергозбереження (Intel VDENC)", "低功耗模式 (Intel VDENC 固定功能硬件)", "Low-Power-Modus (Intel VDENC)", "Mode basse consommation (Intel VDENC)", "Tryb niskiego poboru mocy (Intel VDENC)"), &state->qsv_low_power)) {
+                            if (ImGui::Checkbox(blood_tr_ptr(311, lang), &state->qsv_low_power)) {
                                 state->action_settings_changed = true;
                             }
-                            if (ImGui::SliderInt(tr(lang, "Async Depth", "Асинхронна черга", "异步深度", "Async-Tiefe", "Profondeur asynchrone", "Głębokość asynchroniczna"), &state->qsv_async_depth, 1, 4)) {
+                            if (ImGui::SliderInt(blood_tr_ptr(312, lang), &state->qsv_async_depth, 1, 4)) {
                                 state->action_settings_changed = true;
                             }
                         } else if (state->encoder_choice == 2) {
                             const char* msdk_codecs[] = { "H.264 (AVC)", "HEVC (H.265)", "Motion JPEG (MJPEG)" };
-                            if (ImGui::Combo(tr(lang, "Intel Media SDK Codec", "Кодек Intel Media SDK", "Intel Media SDK 编解码器", "Intel Media SDK Codec", "Codec Intel Media SDK", "Kodek Intel Media SDK"), &state->intel_msdk_codec, msdk_codecs, 3)) {
+                            if (ImGui::Combo(blood_tr_ptr(313, lang), &state->intel_msdk_codec, msdk_codecs, 3)) {
                                 state->action_settings_changed = true;
                             }
-                            if (ImGui::Checkbox(tr(lang, "Low Power Hardware Engine", "Апаратний Low Power рушій", "低功耗硬件引擎", "Low-Power-Hardware-Engine", "Moteur matériel basse consommation", "Silnik sprzętowy Low Power"), &state->qsv_low_power)) {
+                            if (ImGui::Checkbox(blood_tr_ptr(314, lang), &state->qsv_low_power)) {
                                 state->action_settings_changed = true;
                             }
-                            if (ImGui::SliderInt(tr(lang, "Media SDK Pipeline Depth", "Глибина конвеєра", "流水线深度", "Pipeline-Tiefe", "Profondeur de pipeline", "Głębokość potoku"), &state->qsv_async_depth, 1, 4)) {
+                            if (ImGui::SliderInt(blood_tr_ptr(315, lang), &state->qsv_async_depth, 1, 4)) {
                                 state->action_settings_changed = true;
                             }
                         } else if (state->encoder_choice == 3) {
                             const char* hw_engines[] = {
-                                tr(lang, "Auto-Detect Hardware GPU", "Автовизначення GPU", "自动检测 GPU 硬件", "Hardware-GPU automatisch erkennen", "Détection automatique du GPU matériel", "Automatyczne wykrywanie GPU"),
+                                blood_tr_ptr(316, lang),
                                 "NVIDIA NVENC",
                                 "AMD AMF"
                             };
-                            if (ImGui::Combo(tr(lang, "GPU Hardware", "Апаратний GPU", "GPU 硬件", "GPU-Hardware", "Matériel GPU", "Sprzęt GPU"), &state->ffmpeg_hw_engine, hw_engines, 3)) {
+                            if (ImGui::Combo(blood_tr_ptr(317, lang), &state->ffmpeg_hw_engine, hw_engines, 3)) {
                                 state->action_settings_changed = true;
                             }
                             const char* hw_codecs[] = { "H.264 (AVC)", "HEVC (H.265)", "AV1" };
-                            if (ImGui::Combo(tr(lang, "Hardware Codec", "Апаратний кодек", "硬件编解码器", "Hardware-Codec", "Codec matériel", "Kodek sprzętowy"), &state->ffmpeg_hw_codec, hw_codecs, 3)) {
+                            if (ImGui::Combo(blood_tr_ptr(318, lang), &state->ffmpeg_hw_codec, hw_codecs, 3)) {
                                 state->action_settings_changed = true;
                             }
                             const char* hw_presets[] = { "P1 (Fastest / Lowest Latency)", "P2 (Fast)", "P4 (Medium / Balanced)", "P6 (High Quality)", "P7 (Max Quality)" };
-                            if (ImGui::Combo(tr(lang, "GPU Preset", "Пресет GPU", "GPU 预设", "GPU-Preset", "Préréglage GPU", "Preset GPU"), &state->ffmpeg_hw_preset, hw_presets, 5)) {
+                            if (ImGui::Combo(blood_tr_ptr(319, lang), &state->ffmpeg_hw_preset, hw_presets, 5)) {
                                 state->action_settings_changed = true;
                             }
-                            if (ImGui::Checkbox(tr(lang, "Zero-Latency Ultra Low Delay Mode", "Режим нульової затримки (Ultra Low Delay)", "零延迟超低延迟模式", "Zero-Latency-Modus", "Mode latence zéro", "Tryb zerowego opóźnienia"), &state->ffmpeg_hw_zerolatency)) {
+                            if (ImGui::Checkbox(blood_tr_ptr(320, lang), &state->ffmpeg_hw_zerolatency)) {
                                 state->action_settings_changed = true;
                             }
                         } else if (state->encoder_choice == 4) {
                             const char* wmf_codecs[] = { "H.264 (via MediaFoundation)", "HEVC (via MediaFoundation)" };
-                            if (ImGui::Combo(tr(lang, "WMF Codec", "Кодек WMF", "WMF 编解码器", "WMF-Codec", "Codec WMF", "Kodek WMF"), &state->wmf_codec, wmf_codecs, 2)) {
+                            if (ImGui::Combo(blood_tr_ptr(321, lang), &state->wmf_codec, wmf_codecs, 2)) {
                                 state->action_settings_changed = true;
                             }
                             const char* wmf_rc_modes[] = {
@@ -5008,7 +4556,7 @@ void imgui_window_render_ui(UiState* state) {
                                 "Quality Mode",
                                 "Low Delay VBR"
                             };
-                            if (ImGui::Combo(tr(lang, "WMF Rate Control", "Керування бітрейтом WMF", "WMF 码率控制", "WMF-Bitratensteuerung", "Contrôle du débit WMF", "Kontrola bitrate WMF"), &state->wmf_rate_control, wmf_rc_modes, 5)) {
+                            if (ImGui::Combo(blood_tr_ptr(322, lang), &state->wmf_rate_control, wmf_rc_modes, 5)) {
                                 state->action_settings_changed = true;
                             }
                             const char* wmf_scenarios[] = {
@@ -5017,76 +4565,70 @@ void imgui_window_render_ui(UiState* state) {
                                 "Camera Record",
                                 "Archive"
                             };
-                            if (ImGui::Combo(tr(lang, "WMF Scenario", "Сценарій використання WMF", "WMF 应用场景", "WMF-Szenario", "Scénario WMF", "Scenariusz WMF"), &state->wmf_scenario, wmf_scenarios, 4)) {
+                            if (ImGui::Combo(blood_tr_ptr(323, lang), &state->wmf_scenario, wmf_scenarios, 4)) {
                                 state->action_settings_changed = true;
                             }
-                            if (ImGui::SliderInt(tr(lang, "WMF Quality Factor (1-100)", "Рівень якості WMF (1-100)", "WMF 画质系数 (1-100)", "WMF-Qualitätsfaktor (1-100)", "Facteur de qualité WMF (1-100)", "Współczynnik якості WMF (1-100)"), &state->wmf_quality, 1, 100)) {
+                            if (ImGui::SliderInt(blood_tr_ptr(324, lang), &state->wmf_quality, 1, 100)) {
                                 state->action_settings_changed = true;
                             }
-                            if (ImGui::Checkbox(tr(lang, "Force Hardware Encoding (IMFTransform MFT)", "Примусово апаратний MFT (IMFTransform)", "强制硬件 MFT 编码 (IMFTransform)", "Hardware-MFT erzwingen (IMFTransform)", "Forcer l'encodage matériel MFT (IMFTransform)", "Wymuś sprzętowy MFT (IMFTransform)"), &state->wmf_hw_encoding)) {
+                            if (ImGui::Checkbox(blood_tr_ptr(325, lang), &state->wmf_hw_encoding)) {
                                 state->action_settings_changed = true;
                             }
                         } else if (state->encoder_choice == 5) {
                             const char* op_profiles[] = { "Constrained Baseline (Cisco)", "Main Profile", "High Profile" };
-                            if (ImGui::Combo(tr(lang, "OpenH264 Profile", "Профіль OpenH264", "OpenH264 配置规范", "OpenH264-Profil", "Profil OpenH264", "Profil OpenH264"), &state->openh264_profile, op_profiles, 3)) {
+                            if (ImGui::Combo(blood_tr_ptr(326, lang), &state->openh264_profile, op_profiles, 3)) {
                                 state->action_settings_changed = true;
                             }
                             const char* op_slices[] = { "1 Slice (Single Thread)", "2 Slices (Dual Thread)", "4 Slices (Quad Parallel)" };
-                            if (ImGui::Combo(tr(lang, "Slice Count", "Кількість слайсів", "切片数量", "Slice-Anzahl", "Nombre de tranches", "Liczba slice"), &state->openh264_slices, op_slices, 3)) {
+                            if (ImGui::Combo(blood_tr_ptr(327, lang), &state->openh264_slices, op_slices, 3)) {
                                 state->action_settings_changed = true;
                             }
                             const char* op_rc[] = { "Bitrate Mode", "Quality Mode" };
-                            if (ImGui::Combo(tr(lang, "Rate Control Mode", "Режим бітрейту", "码率控制模式", "Bitraten-Modus", "Mode de contrôle du débit", "Tryb kontroli bitrate"), &state->openh264_rc_mode, op_rc, 2)) {
+                            if (ImGui::Combo(blood_tr_ptr(328, lang), &state->openh264_rc_mode, op_rc, 2)) {
                                 state->action_settings_changed = true;
                             }
                         } else if (state->encoder_choice == 6) {
                             const char* x264_presets[] = { "Ultrafast", "Superfast", "Veryfast", "Faster", "Fast", "Medium", "Slow" };
-                            if (ImGui::Combo(tr(lang, "x264 Preset", "Пресет x264", "x264 速度预设", "x264-Preset", "Préréglage x264", "Preset x264"), &state->x264_preset, x264_presets, 7)) {
+                            if (ImGui::Combo(blood_tr_ptr(329, lang), &state->x264_preset, x264_presets, 7)) {
                                 state->action_settings_changed = true;
                             }
                             const char* x264_tunes[] = { "Zero Latency (Game recording)", "Film", "Animation" };
-                            if (ImGui::Combo(tr(lang, "x264 Tune", "Тюнінг x264", "x264 调优", "x264-Abstimmung", "Optimisation x264", "Dostrojenie x264"), &state->x264_tune, x264_tunes, 3)) {
+                            if (ImGui::Combo(blood_tr_ptr(330, lang), &state->x264_tune, x264_tunes, 3)) {
                                 state->action_settings_changed = true;
                             }
                             const char* x264_profs[] = { "High", "Main", "Baseline" };
-                            if (ImGui::Combo(tr(lang, "x264 Profile", "Профіль x264", "x264 配置规范", "x264-Profil", "Profil x264", "Profil x264"), &state->x264_profile, x264_profs, 3)) {
+                            if (ImGui::Combo(blood_tr_ptr(331, lang), &state->x264_profile, x264_profs, 3)) {
                                 state->action_settings_changed = true;
                             }
                             const char* x264_thr[] = { "Auto CPU Threads", "1 Thread", "2 Threads", "4 Threads", "8 Threads" };
-                            if (ImGui::Combo(tr(lang, "CPU Slice Threads", "Потоки CPU", "CPU 切片线程数", "CPU-Slice-Threads", "Threads de découpage CPU", "Wątki CPU"), &state->x264_threads, x264_thr, 5)) {
+                            if (ImGui::Combo(blood_tr_ptr(332, lang), &state->x264_threads, x264_thr, 5)) {
                                 state->action_settings_changed = true;
                             }
                         } else if (state->encoder_choice == 7) {
-                            if (ImGui::SliderInt(tr(lang, "JPEG Quality Scale (1 = Best, 31 = Lowest)", "Якість JPEG (1 = Найвища, 31 = Найнижча)", "JPEG 画质系数 (1 = 最高无损, 31 = 最低)", "JPEG-Qualitätsstufe (1 = Beste, 31 = Niedrigste)", "Qualité JPEG (1 = Meilleure, 31 = Plus basse)", "Jakość JPEG (1 = Najlepsza, 31 = Najniższa)"), &state->mjpeg_quality, 1, 31)) {
+                            if (ImGui::SliderInt(blood_tr_ptr(333, lang), &state->mjpeg_quality, 1, 31)) {
                                 state->action_settings_changed = true;
                             }
                             const char* huff_tables[] = { "Optimal Huffman Table (Better Compression)", "Default Standard Table (Faster)" };
-                            if (ImGui::Combo(tr(lang, "Huffman Table", "Таблиця Хаффмана", "哈夫曼表", "Huffman-Tabelle", "Table de Huffman", "Tablica Huffmana"), &state->mjpeg_huffman, huff_tables, 2)) {
+                            if (ImGui::Combo(blood_tr_ptr(334, lang), &state->mjpeg_huffman, huff_tables, 2)) {
                                 state->action_settings_changed = true;
                             }
                             const char* mjpeg_ranges[] = { "Full Range PC (0-255)", "Limited TV (16-235)" };
-                            if (ImGui::Combo(tr(lang, "MJPEG Color Range", "Колірний діапазон MJPEG", "MJPEG 色彩范围", "MJPEG-Farbbereich", "Plage de couleurs MJPEG", "Zakres kolorów MJPEG"), &state->mjpeg_color_range, mjpeg_ranges, 2)) {
+                            if (ImGui::Combo(blood_tr_ptr(335, lang), &state->mjpeg_color_range, mjpeg_ranges, 2)) {
                                 state->action_settings_changed = true;
                             }
                             ImGui::TextColored(ImVec4(0.35f, 0.88f, 0.55f, 1.00f), "%s",
-                                tr(lang,
-                                    "  Intra-Frame Only: Every frame is an independent JPEG. 0% lag in video editors (DaVinci / Premiere).",
-                                    "  Intra-Frame: Кожен кадр є окремим JPEG. Нульова затримка монтажу у Premiere / DaVinci.",
-                                    "  纯帧内编码: 每一帧均为独立 JPEG 图像。在剪辑软件 (DaVinci / Premiere) 中零延迟快速拖拽。",
-                                    "  Nur Intra-Frame: Jeder Frame ist ein separates JPEG. 0% Verzögerung beim Schneiden in DaVinci / Premiere.",
-                                    "  Intra-trame uniquement : chaque image est un JPEG indépendant. Zéro latence dans DaVinci / Premiere.",
-                                    "  Tylko klatki kluczowe: Każda klatka to niezależny JPEG. 0% opóźnień podczas montażu w DaVinci / Premiere."));
+                                blood_tr_ptr(336, lang));
                         }
 
                         if (state->encoder_choice != 7) {
                             ImGui::Spacing();
                             const char* rate_modes[] = {
-                                tr(lang, "VBR (Variable Bitrate - Recommended)", "VBR (Змінний бітрейт - Рекомендовано)", "VBR (动态码率 - 推荐)", "VBR (Variable Bitrate - Empfohlen)", "VBR (Débit variable - Recommandé)", "VBR (Zmienny bitrate - Zalecane)"),
-                                tr(lang, "CBR (Constant Bitrate - Fixed)", "CBR (Постійний бітрейт - Стабільний)", "CBR (固定码率)", "CBR (Konstante Bitrate)", "CBR (Débit constant)", "CBR (Stały bitrate)"),
-                                tr(lang, "CQP / CRF (Constant Quality)", "CQP / CRF (Стала якість)", "CQP / CRF (恒定画质)", "CQP / CRF (Konstante Qualität)", "CQP / CRF (Qualité constante)", "CQP / CRF (Stała jakość)")
+                                blood_tr_ptr(337, lang),
+                                blood_tr_ptr(338, lang),
+                                blood_tr_ptr(339, lang)
                             };
                             if (ImGui::Combo(
-                                tr(lang, "Rate Control Mode", "Керування бітрейтом", "码率控制模式", "Bitratensteuerung", "Contrôle du débit", "Kontrola bitrate"),
+                                blood_tr_ptr(340, lang),
                                 &state->rate_control, rate_modes, 3)) {
                                 state->action_settings_changed = true;
                             }
@@ -5095,14 +4637,14 @@ void imgui_window_render_ui(UiState* state) {
                                 int mbps = (int)(state->target_bitrate_kbps / 1000);
                                 if (mbps < 2) mbps = 15;
                                 const char* bitrate_slider_title = (state->rate_control == 1)
-                                    ? tr(lang, "Constant Bitrate (Mbps)", "Постійний бітрейт (Мбіт/с)", "固定码率 (Mbps)", "Konstante Bitrate (Mbps)", "Débit constant (Mbps)", "Stały bitrate (Mbps)")
-                                    : tr(lang, "Target Bitrate (Mbps)", "Цільовий бітрейт (Мбіт/с)", "目标码率 (Mbps)", "Ziel-Bitrate (Mbps)", "Débit cible (Mbps)", "Docelowy bitrate (Mbps)");
+                                    ? blood_tr_ptr(341, lang)
+                                    : blood_tr_ptr(342, lang);
                                 if (ImGui::SliderInt(bitrate_slider_title, &mbps, 2, 80, "%d Mbps")) {
                                     state->target_bitrate_kbps = (uint32_t)(mbps * 1000);
                                     state->action_settings_changed = true;
                                 }
 
-                                ImGui::TextDisabled("%s", tr(lang, "  Quick Bitrate Presets:", "  Швидкі пресети бітрейту:", "  快速码率预设:", "  Schnellwahl-Bitrate:", "  Préréglages rapides :", "  Szybkie presety bitrate:"));
+                                ImGui::TextDisabled("%s", blood_tr_ptr(343, lang));
                                 ImGui::SameLine();
                                 if (ImGui::SmallButton("6M (720p)")) { state->target_bitrate_kbps = 6000; state->action_settings_changed = true; }
                                 ImGui::SameLine();
@@ -5110,11 +4652,11 @@ void imgui_window_render_ui(UiState* state) {
                                 ImGui::SameLine();
                                 if (ImGui::SmallButton("18M (1080p 60fps)")) { state->target_bitrate_kbps = 18000; state->action_settings_changed = true; }
                                 ImGui::SameLine();
-                                if (ImGui::SmallButton(tr(lang, "30M (High)", "30M (Висока)", "30M (高画质)", "30M (Hoch)", "30M (Élevé)", "30M (Wysoka)"))) { state->target_bitrate_kbps = 30000; state->action_settings_changed = true; }
+                                if (ImGui::SmallButton(blood_tr_ptr(344, lang))) { state->target_bitrate_kbps = 30000; state->action_settings_changed = true; }
                             } else {
                                 if (state->quality_cqp < 10 || state->quality_cqp > 40) state->quality_cqp = 20;
                                 if (ImGui::SliderInt(
-                                    tr(lang, "Quality Level (CQP/CRF: lower = better)", "Коефіцієнт якості (CQP/CRF: менше = краще)", "画质等级 (CQP/CRF: 数值越小画质越高)", "Qualitätsstufe (CQP/CRF: niedriger = besser)", "Niveau de qualité (CQP/CRF : bas = meilleur)", "Poziom jakości (CQP/CRF: mniej = lepiej)"),
+                                    blood_tr_ptr(345, lang),
                                     &state->quality_cqp, 14, 32)) {
                                     state->action_settings_changed = true;
                                 }
@@ -5127,7 +4669,7 @@ void imgui_window_render_ui(UiState* state) {
                                 if (gop_options[i] == state->keyframe_interval_secs) current_gop_idx = i;
                             }
                             if (ImGui::Combo(
-                                tr(lang, "Keyframe Interval (GOP)", "Інтервал ключових кадрів (GOP)", "关键帧间隔 (GOP)", "Keyframe-Intervall (GOP)", "Intervalle d'images clés (GOP)", "Interwał klatek kluczowych (GOP)"),
+                                blood_tr_ptr(346, lang),
                                 &current_gop_idx, gop_labels, 4)) {
                                 state->keyframe_interval_secs = gop_options[current_gop_idx];
                                 state->action_settings_changed = true;
@@ -5135,24 +4677,24 @@ void imgui_window_render_ui(UiState* state) {
                         }
 
 const char* container_formats[] = {
-                            tr(lang, "MKV (*.mkv - Recommended, crash-resilient)", "MKV (*.mkv - Рекомендовано, стійкий до збоїв)", "MKV (*.mkv - 推荐，防崩溃损坏)", "MKV (*.mkv - Empfohlen, absturzsicher)", "MKV (*.mkv - Recommandé, résistant aux crashs)", "MKV (*.mkv - Zalecany, odporny na awarie)"),
-                            tr(lang, "MP4 (*.mp4 - Universal compatibility)", "MP4 (*.mp4 - Сумісний з усіма плеєрами)", "MP4 (*.mp4 - 通用兼容格式)", "MP4 (*.mp4 - Universelle Kompatibilität)", "MP4 (*.mp4 - Compatibilité universelle)", "MP4 (*.mp4 - Uniwersalna kompatybilność)"),
-tr(lang, "MOV (*.mov - Video Editing / QuickTime)", "MOV (*.mov - Монтаж у DaVinci / Premiere)", "MOV (*.mov - 适合视频剪辑)", "MOV (*.mov - Videoschnitt / QuickTime)", "MOV (*.mov - Montage vidéo / QuickTime)", "MOV (*.mov - Montaż wideo / QuickTime)"),
-                            tr(lang, "WebM (*.webm - Web & Browser streaming)", "WebM (*.webm - Для вебу та браузерів)", "WebM (*.webm - 网页与浏览器流媒体)", "WebM (*.webm - Web- & Browser-Streaming)", "WebM (*.webm - Web et streaming navigateur)", "WebM (*.webm - Format do sieci i przeglądarek)"),
-                            tr(lang, "WMV (*.wmv - Windows Media Video)", "WMV (*.wmv - Класичний Windows Media)", "WMV (*.wmv - Windows 媒体视频)", "WMV (*.wmv - Windows Media Video)", "WMV (*.wmv - Windows Media Video)", "WMV (*.wmv - Format Windows Media)"),
-                            tr(lang, "FLV (*.flv - Flash Video streaming)", "FLV (*.flv - Flash Video стрім)", "FLV (*.flv - Flash 视频流)", "FLV (*.flv - Flash-Video)", "FLV (*.flv - Vidéo Flash)", "FLV (*.flv - Flash Video)"),
-                            tr(lang, "F4V (*.f4v - Flash MP4 video)", "F4V (*.f4v - Flash MP4 формат)", "F4V (*.f4v - Flash MP4 视频)", "F4V (*.f4v - Flash MP4-Video)", "F4V (*.f4v - Vidéo Flash MP4)", "F4V (*.f4v - Flash MP4)"),
-                            tr(lang, "AVCHD (*.m2ts - High-definition camcorder)", "AVCHD (*.m2ts - Відеокамери високої чіткості)", "AVCHD (*.m2ts - 高清摄像机格式)", "AVCHD (*.m2ts - HD-Camcorder-Format)", "AVCHD (*.m2ts - Format caméscope haute définition)", "AVCHD (*.m2ts - Format kamer wysokiej rozdzielczości)")
+                            blood_tr_ptr(347, lang),
+                            blood_tr_ptr(348, lang),
+blood_tr_ptr(349, lang),
+                            blood_tr_ptr(350, lang),
+                            blood_tr_ptr(351, lang),
+                            blood_tr_ptr(352, lang),
+                            blood_tr_ptr(353, lang),
+                            blood_tr_ptr(354, lang)
                         };
                         if (ImGui::Combo(
-                            tr(lang, "Container Format", "Формат відеофайлу", "视频容器格式", "Container-Format", "Format du conteneur", "Format pliku wideo"),
+                            blood_tr_ptr(355, lang),
                             &state->container_format, container_formats, 8)) {
                             state->action_settings_changed = true;
                         }
 
                         // Frame Rate: Full range from 10 FPS up to user's monitor refresh rate (max_hz)
                         if (ImGui::SliderInt(
-                            tr(lang, "Frame Rate (FPS)", "Частота кадрів (FPS)", "帧率 (FPS)", "Bildrate (FPS)", "Fréquence d'images (FPS)", "Liczba klatek (FPS)"),
+                            blood_tr_ptr(356, lang),
                             &state->target_fps, 10, max_hz, "%d FPS")) {
                             if (state->target_fps < 10) state->target_fps = 10;
                             if (state->target_fps > max_hz) state->target_fps = max_hz;
@@ -5160,13 +4702,7 @@ tr(lang, "MOV (*.mov - Video Editing / QuickTime)", "MOV (*.mov - Монтаж �
                         }
 
                         ImGui::TextDisabled(
-                            tr(lang,
-                                "  Range: 10 - %d FPS (Monitor Refresh Rate: %d Hz) | Quick:",
-                                "  Діапазон: від 10 до %d FPS (Частота монітора: %d Гц) | Швидкий вибір:",
-                                "  范围: 10 - %d FPS (显示器刷新率: %d Hz) | 快速选择:",
-                                "  Bereich: 10 - %d FPS (Monitor-Bildwiederholrate: %d Hz) | Schnellwahl:",
-                                "  Plage : 10 - %d FPS (Taux du moniteur : %d Hz) | Rapide :",
-                                "  Zakres: 10 - %d FPS (Odświeżanie monitora: %d Hz) | Szybki wybór:"),
+                            blood_tr_ptr(357, lang),
                             max_hz, max_hz);
                         ImGui::SameLine();
                         int preset_fps[] = { 10, 20, 30, 60, 120 };
@@ -5194,16 +4730,16 @@ tr(lang, "MOV (*.mov - Video Editing / QuickTime)", "MOV (*.mov - Монтаж �
                         ImGui::Separator();
                         ImGui::Spacing();
 
-                        ImGui::Text("%s", tr(lang, "Output Directory:", "Папка для збереження записів:", "录制保存目录:", "Ausgabeordner:", "Dossier de sortie :", "Folder zapisu nagrań:"));
+                        ImGui::Text("%s", blood_tr_ptr(358, lang));
                         ImGui::InputText("##OutputDir", state->output_dir, sizeof(state->output_dir));
                         ImGui::SameLine();
-                        if (ImGui::Button(tr(lang, "Browse...", "Огляд...", "浏览...", "Durchsuchen...", "Parcourir...", "Przeglądaj..."))) {
+                        if (ImGui::Button(blood_tr_ptr(359, lang))) {
                             if (pick_folder_dialog(state->output_dir, sizeof(state->output_dir), g_hWnd)) {
                                 state->action_settings_changed = true;
                             }
                         }
                         ImGui::SameLine();
-                        if (ImGui::Button(tr(lang, "Open Folder", "Відкрити", "打开文件夹", "Ordner öffnen", "Ouvrir le dossier", "Otwórz folder"))) {
+                        if (ImGui::Button(blood_tr_ptr(360, lang))) {
                             state->action_open_folder_requested = true;
                         }
                     }
@@ -5212,50 +4748,32 @@ tr(lang, "MOV (*.mov - Video Editing / QuickTime)", "MOV (*.mov - Монтаж �
                     ImGui::EndTabItem();
                 }
 
-                if (ImGui::BeginTabItem(ic("\xEE\x9D\xA7", tr(lang, "Audio", "Аудіо", "音频", "Audio", "Audio", "Dźwięk")))) {
+                if (ImGui::BeginTabItem(ic("\xEE\x9D\xA7", blood_tr_ptr(361, lang)))) {
                     ImGui::Spacing();
                     ImGui::PushStyleColor(ImGuiCol_ChildBg, theme_card_bg());
                     ImGui::BeginChild("AudioSettingsCard", ImVec2(0, 0), true);
                     {
                         ImGui::TextColored(theme_section_color(), "%s",
-                            tr(lang,
-                                "Audio Sources & Devices:",
-                                "Джерела аудіо та вибір пристроїв:",
-                                "音频源与设备选择:",
-                                "Audioquellen & Geräte:",
-                                "Sources et périphériques audio :",
-                                "Źródła dźwięku i urządzenia:"));
+                            blood_tr_ptr(362, lang));
                         ImGui::Spacing();
 
                         // System Audio & Output Device
                         if (ImGui::Checkbox(
-                            tr(lang,
-                                "Record System Audio (WASAPI Loopback)",
-                                "Записувати системний звук (WASAPI Loopback)",
-                                "录制系统声音 (WASAPI Loopback)",
-                                "Systemton aufnehmen (WASAPI Loopback)",
-                                "Enregistrer le son système (WASAPI Loopback)",
-                                "Nagrywaj dźwięk systemowy (WASAPI Loopback)"),
+                            blood_tr_ptr(363, lang),
                             &state->record_system_audio)) {
                             state->action_settings_changed = true;
                         }
                         if (state->record_system_audio) {
                             if (state->audio_output_count > 0 && state->audio_output_names != NULL) {
                                 if (ImGui::Combo(
-                                    tr(lang,
-                                        "Playback Device (Headphones / Speakers)",
-                                        "Пристрій виводу (навушники / динаміки)",
-                                        "播放设备 (耳机 / 扬声器)",
-                                        "Wiedergabegerät (Kopfhörer / Lautsprecher)",
-                                        "Périphérique de lecture (Casque / Haut-parleurs)",
-                                        "Urządzenie odtwarzania (Słuchawki / Głośniki)"),
+                                    blood_tr_ptr(364, lang),
                                     &state->selected_audio_output, state->audio_output_names, state->audio_output_count)) {
                                     state->action_settings_changed = true;
                                 }
                             }
                             int sys_vol_percent = (int)(state->system_volume * 100.0f + 0.5f);
                             if (ImGui::SliderInt(
-                                tr(lang, "System Volume (%)", "Гучність системи (%)", "系统音量 (%)", "Systemlautstärke (%)", "Volume système (%)", "Głośność systemu (%)"),
+                                blood_tr_ptr(365, lang),
                                 &sys_vol_percent, 0, 200, "%d%%")) {
                                 state->system_volume = (float)sys_vol_percent / 100.0f;
                                 state->action_settings_changed = true;
@@ -5276,33 +4794,21 @@ tr(lang, "MOV (*.mov - Video Editing / QuickTime)", "MOV (*.mov - Монтаж �
 
                         // Microphone & Input Device
                         if (ImGui::Checkbox(
-                            tr(lang,
-                                "Record Microphone (Microphone Input)",
-                                "Записувати мікрофон (Microphone Input)",
-                                "录制麦克风 (Microphone Input)",
-                                "Mikrofon aufnehmen (Mikrofoneingang)",
-                                "Enregistrer le microphone",
-                                "Nagrywaj mikrofon"),
+                            blood_tr_ptr(366, lang),
                             &state->record_microphone)) {
                             state->action_settings_changed = true;
                         }
                         if (state->record_microphone) {
                             if (state->audio_input_count > 0 && state->audio_input_names != NULL) {
                                 if (ImGui::Combo(
-                                    tr(lang,
-                                        "Recording Device (Microphone)",
-                                        "Пристрій вводу (мікрофон)",
-                                        "录音设备 (麦克风)",
-                                        "Aufnahmegerät (Mikrofon)",
-                                        "Périphérique d'entrée (Microphone)",
-                                        "Urządzenie wejściowe (Mikrofon)"),
+                                    blood_tr_ptr(367, lang),
                                     &state->selected_audio_input, state->audio_input_names, state->audio_input_count)) {
                                     state->action_settings_changed = true;
                                 }
                             }
                             int mic_vol_percent = (int)(state->mic_volume * 100.0f + 0.5f);
                             if (ImGui::SliderInt(
-                                tr(lang, "Microphone Volume (%)", "Гучність мікрофона (%)", "麦克风音量 (%)", "Mikrofonlautstärke (%)", "Volume du microphone (%)", "Głośność mikrofonu (%)"),
+                                blood_tr_ptr(368, lang),
                                 &mic_vol_percent, 0, 200, "%d%%")) {
                                 state->mic_volume = (float)mic_vol_percent / 100.0f;
                                 state->action_settings_changed = true;
@@ -5319,48 +4825,24 @@ tr(lang, "MOV (*.mov - Video Editing / QuickTime)", "MOV (*.mov - Монтаж �
                         ImGui::Spacing();
 
                         ImGui::TextColored(theme_section_color(), "%s",
-                            tr(lang,
-                                "Additional Audio Sources:",
-                                "Додаткові джерела аудіо:",
-                                "附加音频源:",
-                                "Zusätzliche Audioquellen:",
-                                "Sources audio supplémentaires :",
-                                "Dodatkowe źródła dźwięku:"));
+                            blood_tr_ptr(369, lang));
 
                         if (ImGui::Checkbox(
-                            tr(lang,
-                                "2nd System Audio Source",
-                                "2-й системний звук",
-                                "第2系统声音",
-                                "2. Systemton-Quelle",
-                                "2e son système",
-                                "2. źródło dźwięku systemowego"),
+                            blood_tr_ptr(370, lang),
                             &state->record_system_audio2)) {
                             state->action_settings_changed = true;
                         }
                         if (state->record_system_audio2) {
                             if (state->audio_output_count > 0 && state->audio_output_names != NULL) {
                                 if (ImGui::Combo(
-                                    tr(lang,
-                                        "2nd Playback Device",
-                                        "2-й пристрій виводу",
-                                        "第2播放设备",
-                                        "2. Wiedergabegerät",
-                                        "2e périphérique de lecture",
-                                        "2. urządzenie odtwarzania"),
+                                    blood_tr_ptr(371, lang),
                                     &state->selected_audio_output2, state->audio_output_names, state->audio_output_count)) {
                                     state->action_settings_changed = true;
                                 }
                             }
                             int sys2_vol_percent = (int)(state->system_volume2 * 100.0f + 0.5f);
                             if (ImGui::SliderInt(
-                                tr(lang,
-                                    "2nd System Volume (%)",
-                                    "Гучність 2-ї системи (%)",
-                                    "第2系统音量 (%)",
-                                    "2. Systemlautstärke (%)",
-                                    "Volume 2e système (%)",
-                                    "Głośność 2. systemu (%)"),
+                                blood_tr_ptr(372, lang),
                                 &sys2_vol_percent, 0, 200, "%d%%")) {
                                 state->system_volume2 = (float)sys2_vol_percent / 100.0f;
                                 state->action_settings_changed = true;
@@ -5370,39 +4852,21 @@ tr(lang, "MOV (*.mov - Video Editing / QuickTime)", "MOV (*.mov - Монтаж �
                         }
 
                         if (ImGui::Checkbox(
-                            tr(lang,
-                                "2nd Microphone Source",
-                                "2-й мікрофон",
-                                "第2麦克风",
-                                "2. Mikrofon-Quelle",
-                                "2e microphone",
-                                "2. źródło mikrofonu"),
+                            blood_tr_ptr(373, lang),
                             &state->record_microphone2)) {
                             state->action_settings_changed = true;
                         }
                         if (state->record_microphone2) {
                             if (state->audio_input_count > 0 && state->audio_input_names != NULL) {
                                 if (ImGui::Combo(
-                                    tr(lang,
-                                        "2nd Recording Device",
-                                        "2-й пристрій вводу",
-                                        "第2录音设备",
-                                        "2. Aufnahmegerät",
-                                        "2e périphérique d'entrée",
-                                        "2. urządzenie wejściowe"),
+                                    blood_tr_ptr(374, lang),
                                     &state->selected_audio_input2, state->audio_input_names, state->audio_input_count)) {
                                     state->action_settings_changed = true;
                                 }
                             }
                             int mic2_vol_percent = (int)(state->mic_volume2 * 100.0f + 0.5f);
                             if (ImGui::SliderInt(
-                                tr(lang,
-                                    "2nd Microphone Volume (%)",
-                                    "Гучність 2-го мікрофона (%)",
-                                    "第2麦克风音量 (%)",
-                                    "2. Mikrofonlautstärke (%)",
-                                    "Volume 2e microphone (%)",
-                                    "Głośność 2. mikrofonu (%)"),
+                                blood_tr_ptr(375, lang),
                                 &mic2_vol_percent, 0, 200, "%d%%")) {
                                 state->mic_volume2 = (float)mic2_vol_percent / 100.0f;
                                 state->action_settings_changed = true;
@@ -5412,91 +4876,49 @@ tr(lang, "MOV (*.mov - Video Editing / QuickTime)", "MOV (*.mov - Монтаж �
                         }
 
                         ImGui::TextDisabled("%s",
-                            tr(lang,
-                                "  Track 0: Mix | Track 1-4: each source on its own track (when Separate Tracks is on)",
-                                "  Доріжка 0: Змішана | Доріжки 1-4: кожне джерело на своїй доріжці (коли ввімкнено окремі доріжки)",
-                                "  音轨 0: 混音 | 音轨 1-4: 每个源单独音轨 (开启独立音轨时)",
-                                "  Spur 0: Mix | Spur 1-4: jede Quelle auf eigener Spur (bei getrennten Spuren)",
-                                "  Piste 0 : Mix | Pistes 1-4 : chaque source sur sa propre piste (si pistes séparées)",
-                                "  Ścieżka 0: Miks | Ścieżki 1-4: każde źródło na osobnej ścieżce (przy osobnych ścieżkach)"));
+                            blood_tr_ptr(376, lang));
 
                         ImGui::Spacing();
                         ImGui::Separator();
                         ImGui::Spacing();
 
                         ImGui::TextColored(theme_section_color(), "%s",
-                            tr(lang,
-                                "Voice Processing (Microphone):",
-                                "Обробка голосу (мікрофон):",
-                                "语音处理 (麦克风):",
-                                "Sprachverarbeitung (Mikrofon):",
-                                "Traitement de la voix (Microphone) :",
-                                "Przetwarzanie głosu (Mikrofon):"));
+                            blood_tr_ptr(377, lang));
                         ImGui::Spacing();
 
                         if (ImGui::Checkbox(
-                            tr(lang,
-                                "Noise Suppression",
-                                "Шумозаглушення",
-                                "噪声抑制",
-                                "Rauschunterdrückung",
-                                "Réduction du bruit",
-                                "Redukcja szumu"),
+                            blood_tr_ptr(378, lang),
                             &state->mic_noise_suppression)) {
                             state->action_settings_changed = true;
                         }
                         if (state->mic_noise_suppression) {
                             const char* set_ns_modes[2] = {
-                                tr(lang, "AI Spectral Bark Denoiser (RNNoise-style)", "AI Спектральний шумоподав (прибирає шум під час мовлення)", "AI 频谱降噪 (说话时消除噪音)", "KI-Spektral-Rauschfilter", "Débruiteur IA Spectral", "AI Spektralna redukcja szumu"),
-                                tr(lang, "Classic Light Gate (Eco CPU)", "Класичний шумовий гейт (Ультралегкий)", "经典噪声门 (极低占用)", "Klassisches Noise-Gate", "Porte de bruit classique", "Klasyczna bramka szumu")
+                                blood_tr_ptr(379, lang),
+                                blood_tr_ptr(380, lang)
                             };
-                            if (ImGui::Combo(tr(lang, "Denoiser Engine##Set", "Алгоритм##Set", "降噪引擎##Set", "Modus##Set", "Moteur##Set", "Tryb##Set"), &state->mic_ns_mode, set_ns_modes, 2)) {
+                            if (ImGui::Combo(blood_tr_ptr(381, lang), &state->mic_ns_mode, set_ns_modes, 2)) {
                                 state->action_settings_changed = true;
                             }
                             int ns_pct = (int)(state->mic_ns_strength * 100.0f + 0.5f);
                             if (ImGui::SliderInt(
-                                tr(lang,
-                                    "Suppression Strength (%)",
-                                    "Сила шумозаглушення (%)",
-                                    "抑制强度 (%)",
-                                    "Unterdrückungsstärke (%)",
-                                    "Intensité de la réduction (%)",
-                                    "Siła redukcji (%)"),
+                                blood_tr_ptr(382, lang),
                                 &ns_pct, 0, 100, "%d%%")) {
                                 state->mic_ns_strength = (float)ns_pct / 100.0f;
                                 state->action_settings_changed = true;
                             }
                             ImGui::TextDisabled("%s",
-                                tr(lang,
-                                    "  Removes hum, rumble and constant background noise (high-pass + noise gate).",
-                                    "  Прибирає гул, низькочастотний шум і постійний фоновий шум (HP-фільтр + шумовий гейт).",
-                                    "  消除嗡嗡声、隆隆声和持续背景噪声 (高通滤波器 + 噪声门)。",
-                                    "  Entfernt Brummen, Rumpeln und konstantes Hintergrundrauschen (Hochpass + Noise-Gate).",
-                                    "  Supprime la rumeur, les basses fréquences et le bruit de fond constant (passe-haut + porte de bruit).",
-                                    "  Usuwa brzęczenie, dudnienie i stały szum tła (filtr górnoprzepustowy + bramka szumu)."));
+                                blood_tr_ptr(383, lang));
                         }
 
                         if (ImGui::Checkbox(
-                            tr(lang,
-                                "Compressor (Levels Out Loud Peaks)",
-                                "Компресор (вирівнює голосні піки)",
-                                "压缩器 (平衡响亮峰值)",
-                                "Kompressor (Gleicht laute Spitzen aus)",
-                                "Compresseur (Égalise les pics sonores)",
-                                "Kompresor (Wyrównuje głośne piki)"),
+                            blood_tr_ptr(384, lang),
                             &state->mic_compressor)) {
                             state->action_settings_changed = true;
                         }
                         if (state->mic_compressor) {
                             int comp_pct = (int)(state->mic_comp_amount * 100.0f + 0.5f);
                             if (ImGui::SliderInt(
-                                tr(lang,
-                                    "Compression Amount (%)",
-                                    "Ступінь компресії (%)",
-                                    "压缩量 (%)",
-                                    "Kompressionsgrad (%)",
-                                    "Degré de compression (%)",
-                                    "Stopień kompresji (%)"),
+                                blood_tr_ptr(385, lang),
                                 &comp_pct, 0, 100, "%d%%")) {
                                 state->mic_comp_amount = (float)comp_pct / 100.0f;
                                 state->action_settings_changed = true;
@@ -5506,13 +4928,7 @@ tr(lang, "MOV (*.mov - Video Editing / QuickTime)", "MOV (*.mov - Монтаж �
                         {
                             int gain_db = (int)(state->mic_gain_db + (state->mic_gain_db >= 0 ? 0.5f : -0.5f));
                             if (ImGui::SliderInt(
-                                tr(lang,
-                                    "Volume Boost (dB)",
-                                    "Підсилення гучності (дБ)",
-                                    "音量增益 (分贝)",
-                                    "Lautstärke-Verstärkung (dB)",
-                                    "Amplification du volume (dB)",
-                                    "Wzmocnienie głośności (dB)"),
+                                blood_tr_ptr(386, lang),
                                 &gain_db, -12, 24, "%d dB")) {
                                 state->mic_gain_db = (float)gain_db;
                                 state->action_settings_changed = true;
@@ -5524,47 +4940,23 @@ tr(lang, "MOV (*.mov - Video Editing / QuickTime)", "MOV (*.mov - Монтаж �
                         ImGui::Spacing();
 
                         ImGui::TextColored(theme_section_color(), "%s",
-                            tr(lang,
-                                "Speakers / System Audio Filters:",
-                                "Фільтри динаміків / системного звуку:",
-                                "扬声器 / 系统音频滤镜:",
-                                "Lautsprecher / Systemton-Filter:",
-                                "Filtres haut-parleurs / système :",
-                                "Filtry głośników / systemu:"));
+                            blood_tr_ptr(387, lang));
                         ImGui::Spacing();
 
                         if (ImGui::Checkbox(
-                            tr(lang,
-                                "Clarity Filter (Sub-Rumble Cut)",
-                                "Фільтр чистоти (зріз низького гулу)",
-                                "清晰度滤波 (切除低频轰鸣)",
-                                "Klarheitsfilter (Sub-Bass-Cut)",
-                                "Filtre de clarté (Coupe-bas)",
-                                "Filtr czystości (Odcięcie basu)"),
+                            blood_tr_ptr(388, lang),
                             &state->sys_clarity_filter)) {
                             state->action_settings_changed = true;
                         }
                         if (ImGui::Checkbox(
-                            tr(lang,
-                                "Loudness Compressor (Night Mode)",
-                                "Компресор гучності (вирівнює вибухи та діалоги)",
-                                "响度压缩器 (夜间模式)",
-                                "Lautheitskompressor (Nachtmodus)",
-                                "Compresseur de niveau (Mode nuit)",
-                                "Kompresor głośności (Tryb nocny)"),
+                            blood_tr_ptr(389, lang),
                             &state->sys_compressor)) {
                             state->action_settings_changed = true;
                         }
                         if (state->sys_compressor) {
                             int scomp_pct = (int)(state->sys_comp_amount * 100.0f + 0.5f);
                             if (ImGui::SliderInt(
-                                tr(lang,
-                                    "System Compression (%)",
-                                    "Ступінь компресії системи (%)",
-                                    "系统压缩量 (%)",
-                                    "System-Kompression (%)",
-                                    "Compression système (%)",
-                                    "Kompresja systemu (%)"),
+                                blood_tr_ptr(390, lang),
                                 &scomp_pct, 0, 100, "%d%%")) {
                                 state->sys_comp_amount = (float)scomp_pct / 100.0f;
                                 state->action_settings_changed = true;
@@ -5573,13 +4965,7 @@ tr(lang, "MOV (*.mov - Video Editing / QuickTime)", "MOV (*.mov - Монтаж �
                         {
                             int sgain_db = (int)(state->sys_gain_db + (state->sys_gain_db >= 0 ? 0.5f : -0.5f));
                             if (ImGui::SliderInt(
-                                tr(lang,
-                                    "System Volume Boost (dB)",
-                                    "Підсилення системи (дБ)",
-                                    "系统音量增益 (分贝)",
-                                    "System-Verstärkung (dB)",
-                                    "Gain système (dB)",
-                                    "Wzmocnienie systemu (dB)"),
+                                blood_tr_ptr(391, lang),
                                 &sgain_db, -12, 18, "%d dB")) {
                                 state->sys_gain_db = (float)sgain_db;
                                 state->action_settings_changed = true;
@@ -5588,47 +4974,23 @@ tr(lang, "MOV (*.mov - Video Editing / QuickTime)", "MOV (*.mov - Монтаж �
 
                         // Separate Tracks
                         if (ImGui::Checkbox(
-                            tr(lang,
-                                "Record Separate Audio Tracks (Multi-Track Audio)",
-                                "Записувати на окремі доріжки (Multi-Track Audio)",
-                                "录制独立音轨 (多轨音频)",
-                                "Getrennte Audiospuren aufnehmen (Multi-Track)",
-                                "Pistes audio séparées (Multi-pistes)",
-                                "Nagrywaj osobne ścieżki audio (Multi-Track)"),
+                            blood_tr_ptr(392, lang),
                             &state->separate_audio_tracks)) {
                             state->action_settings_changed = true;
                         }
                         ImGui::TextDisabled("%s",
-                            tr(lang,
-                                "  Track 0: Mix of all sources | Tracks 1-4: each source on its own track (ideal for editing)",
-                                "  Доріжка 0: мікс усіх джерел | Доріжки 1-4: кожне джерело окремо (зручно для монтажу)",
-                                "  音轨 0: 所有源混音 | 音轨 1-4: 每个源单独音轨 (方便后期剪辑)",
-                                "  Spur 0: Mix aller Quellen | Spuren 1-4: jede Quelle einzeln (Ideal für Videoschnitt)",
-                                "  Piste 0 : Mix de toutes les sources | Pistes 1-4 : chaque source séparément (Idéal pour le montage)",
-                                "  Ścieżka 0: Miks wszystkich źródeł | Ścieżki 1-4: każde źródło osobno (Wygodne do montażu)"));
+                            blood_tr_ptr(393, lang));
 
                         ImGui::Spacing();
 
                         // Standalone Audio File (.wav)
                         if (ImGui::Checkbox(
-                            tr(lang,
-                                "Save Audio as Separate File (.wav)",
-                                "Зберігати звук як окремий файл (.wav)",
-                                "将音频另存为独立文件 (.wav)",
-                                "Audio als separate Datei speichern (.wav)",
-                                "Enregistrer l'audio dans un fichier séparé (.wav)",
-                                "Zapisz dźwięk jako osobny plik (.wav)"),
+                            blood_tr_ptr(394, lang),
                             &state->save_separate_audio_file)) {
                             state->action_settings_changed = true;
                         }
                         ImGui::TextDisabled("%s",
-                            tr(lang,
-                                "  Writes uncompressed studio 48 kHz WAV audio alongside the video file.",
-                                "  Створює безкомпресійний студійний 48 кГц WAV файл поруч із відеофайлом.",
-                                "  在视频文件旁生成无损 48 kHz WAV 音频文件。",
-                                "  Erstellt eine unkomprimierte 48-kHz-WAV-Audiodatei neben dem Video.",
-                                "  Crée un fichier WAV 48 kHz non compressé à côté du fichier vidéo.",
-                                "  Tworzy nieskompresowany plik WAV 48 kHz obok pliku wideo."));
+                            blood_tr_ptr(395, lang));
                         ImGui::Spacing();
                         ImGui::Separator();
                         ImGui::Spacing();
@@ -5639,7 +5001,7 @@ tr(lang, "MOV (*.mov - Video Editing / QuickTime)", "MOV (*.mov - Монтаж �
                     ImGui::EndTabItem();
                 }
 
-                if (ImGui::BeginTabItem(ic("\xEE\x9C\xA2", tr(lang, "Camera & Overlay", "Вебкамера та Оверлей", "摄像头与画中画", "Kamera & Overlay", "Caméra & Incrustation", "Kamera i Nakładka")))) {
+                if (ImGui::BeginTabItem(ic("\xEE\x9C\xA2", blood_tr_ptr(396, lang)))) {
                     ImGui::Spacing();
                     ImGui::PushStyleColor(ImGuiCol_ChildBg, theme_card_bg());
                     ImGui::BeginChild("CameraSettingsCard", ImVec2(0, 0), true);
@@ -5649,28 +5011,28 @@ tr(lang, "MOV (*.mov - Video Editing / QuickTime)", "MOV (*.mov - Монтаж �
                     ImGui::EndTabItem();
                 }
 
-                if (ImGui::BeginTabItem(ic("\xEE\x9D\x8C", tr(lang, "Hotkeys & Overlay", "Гарячі клавіші та Оверлей", "快捷键与悬浮窗", "Hotkeys & Overlay", "Raccourcis & Overlay", "Skróty i Nakładka")))) {
+                if (ImGui::BeginTabItem(ic("\xEE\x9D\x8C", blood_tr_ptr(397, lang)))) {
                     ImGui::Spacing();
                     ImGui::PushStyleColor(ImGuiCol_ChildBg, theme_card_bg());
                     ImGui::BeginChild("HotkeysSettingsCard", ImVec2(0, 0), true);
                     {
                         ImGui::TextColored(theme_section_color(), "%s",
-                            tr(lang, "Global Hotkeys:", "Глобальні комбінації клавіш:", "全局快捷键:", "Globale Tastenkürzel:", "Raccourcis globaux :", "Globalne skróty klawiszowe:"));
+                            blood_tr_ptr(398, lang));
                         ImGui::Spacing();
 
                         const char* bind_labels[5] = {
-                            tr(lang, "Start / Stop Recording", "Старт / Зупинка запису", "开始 / 停止录制", "Aufnahme Start / Stopp", "Démarrer / Arrêter", "Start / Stop nagrywania"),
-                            tr(lang, "Pause / Resume Recording", "Пауза / Продовжити запис", "暂停 / 继续录制", "Pause / Fortsetzen", "Pause / Reprendre", "Pauza / Wznów"),
-                            tr(lang, "Start / Stop Live Stream", "Старт / Зупинка ефіру", "开始 / 停止直播", "Stream Start / Stopp", "Démarrer / Arrêter le direct", "Start / Stop transmisji"),
-                            tr(lang, "Screenshot (Region Snip)", "Скріншот (вибір області)", "选区截图", "Bereichs-Screenshot", "Capture de zone", "Zrzut obszaru"),
-                            tr(lang, "Screenshot (Full Screen)", "Скріншот (увесь екран)", "全屏截图", "Vollbild-Screenshot", "Capture plein écran", "Zrzut pełnego ekranu")
+                            blood_tr_ptr(399, lang),
+                            blood_tr_ptr(400, lang),
+                            blood_tr_ptr(401, lang),
+                            blood_tr_ptr(402, lang),
+                            blood_tr_ptr(403, lang)
                         };
 
                         for (int bi = 0; bi < 5; bi++) {
                             char kb_text[96];
                             if (g_listeningKeybind == bi) {
                                 snprintf(kb_text, sizeof(kb_text), "%s",
-                                    tr(lang, "Press any key... (Esc cancel)", "Натисніть клавішу... (Esc скасує)", "请按键... (Esc 取消)", "Taste drücken... (Esc Abbruch)", "Appuyez sur une touche...", "Naciśnij klawisz..."));
+                                    blood_tr_ptr(404, lang));
                             } else {
                                 format_keybind(&g_keybinds[bi], kb_text, sizeof(kb_text));
                             }
@@ -5690,7 +5052,7 @@ tr(lang, "MOV (*.mov - Video Editing / QuickTime)", "MOV (*.mov - Монтаж �
                             if (is_list) ImGui::PopStyleColor(2);
                         }
                         ImGui::Spacing();
-                        if (ImGui::SmallButton(tr(lang, "Reset Default Hotkeys", "Скинути бінди за замовчуванням", "恢复默认快捷键", "Standard-Hotkeys", "Réinitialiser", "Domyślne skróty"))) {
+                        if (ImGui::SmallButton(blood_tr_ptr(405, lang))) {
                             g_keybinds[0] = { 0, VK_F9, false };
                             g_keybinds[1] = { MOD_CONTROL | MOD_SHIFT, 'P', false };
                             g_keybinds[2] = { MOD_CONTROL | MOD_SHIFT, 'L', false };
@@ -5699,60 +5061,36 @@ tr(lang, "MOV (*.mov - Video Editing / QuickTime)", "MOV (*.mov - Монтаж �
                             g_listeningKeybind = -1;
                             reregister_all_keybinds();
                         }
-                        ImGui::TextDisabled("%s", tr(lang,
-                            "Click any button above and press any single key (e.g. F8) or combo (e.g. Ctrl+Alt+S).",
-                            "Клікніть по кнопці вище та натисніть будь-яку клавішу (напр. F8) або комбінацію (Ctrl+Alt+S).",
-                            "点击上方按钮后按下任意按键或组合键即可绑定。",
-                            "Klicken Sie auf eine Taste und drücken Sie die gewünschte Kombination.",
-                            "Cliquez sur un bouton puis appuyez sur la touche ou combinaison voulue.",
-                            "Kliknij przycisk powyżej i naciśnij dowolny klawisz lub kombinację."));
+                        ImGui::TextDisabled("%s", blood_tr_ptr(406, lang));
 
                         ImGui::Spacing();
                         ImGui::Separator();
                         ImGui::Spacing();
 
                         ImGui::TextColored(theme_section_color(), "%s",
-                            tr(lang, "On-Screen Recording Overlay:", "Екранний оверлей-індикатор:", "屏幕录制状态悬浮窗:", "Bildschirm-Aufnahme-Overlay:", "Indicateur d'enregistrement à l'écran :", "Ekranowy wskaźnik nagrywania:"));
+                            blood_tr_ptr(407, lang));
                         ImGui::Spacing();
 
                         if (ImGui::Checkbox(
-                            tr(lang,
-                                "Show On-Screen Recording Indicator Overlay",
-                                "Відображати індикатор запису поверх усіх вікон",
-                                "在屏幕角落显示录制状态悬浮窗",
-                                "Aufnahme-Indikator auf dem Bildschirm anzeigen",
-                                "Afficher l'indicateur d'enregistrement à l'écran",
-                                "Wyświetlaj wskaźnik nagrywania na ekranie"),
+                            blood_tr_ptr(408, lang),
                             &state->show_overlay_indicator)) {
                             state->action_settings_changed = true;
                         }
                         ImGui::TextDisabled("%s",
-                            tr(lang,
-                                "Displays a transparent floating badge [REC 00:01:23 | 60 FPS] in the screen corner with full click-through.",
-                                "Показує прозорий плаваючий бейдж [REC 00:01:23 | 60 FPS] у кутку екрана без блокування кліків миші.",
-                                "在屏幕右上角显示透明穿透状态栏 [REC 00:01:23 | 60 FPS]，不遮挡鼠标点击与录制画面。",
-                                "Zeigt ein transparentes Badge [REC 00:01:23 | 60 FPS] in der Bildschirmecke an (klickdurchlässig).",
-                                "Affiche un badge flottant transparent [REC 00:01:23 | 60 FPS] dans le coin de l'écran sans bloquer les clics.",
-                                "Wyświetla przezroczystą plakietkę [REC 00:01:23 | 60 FPS] w rogu ekranu bez blokowania kliknięć myszy."));
+                            blood_tr_ptr(409, lang));
                     }
                     ImGui::EndChild();
                     ImGui::PopStyleColor();
                     ImGui::EndTabItem();
                 }
 
-                if (ImGui::BeginTabItem(ic("\xEE\x9D\xB4", tr(lang, "Language", "Мова", "语言", "Sprache", "Langue", "Język")))) {
+                if (ImGui::BeginTabItem(ic("\xEE\x9D\xB4", blood_tr_ptr(410, lang)))) {
                     ImGui::Spacing();
                     ImGui::PushStyleColor(ImGuiCol_ChildBg, theme_card_bg());
                     ImGui::BeginChild("LangSettingsCard", ImVec2(0, 470), true);
                     {
                         ImGui::TextColored(theme_section_color(), "%s",
-                            tr(lang,
-                                "Interface Language:",
-                                "Мова інтерфейсу:",
-                                "界面语言 (Interface Language):",
-                                "Oberflächensprache:",
-                                "Langue de l'interface :",
-                                "Język interfejsu:"));
+                            blood_tr_ptr(411, lang));
                         ImGui::Spacing();
 
                         const char* languages[] = {
@@ -5784,68 +5122,44 @@ tr(lang, "MOV (*.mov - Video Editing / QuickTime)", "MOV (*.mov - Монтаж �
                         ImGui::Spacing();
 
                         ImGui::TextColored(theme_section_color(), "%s",
-                            tr(lang,
-                                "System Tray:",
-                                "Системний трей:",
-                                "系统托盘:",
-                                "System-Tray:",
-                                "Zone de notification :",
-                                "Zasobnik systemowy:"));
+                            blood_tr_ptr(412, lang));
                         ImGui::Spacing();
-                        if (ImGui::Checkbox(tr(lang,
-                                "Minimize to system tray when closing window",
-                                "Ховати в трей при закритті програми",
-                                "关闭窗口时最小化到系统托盘",
-                                "Beim Schließen in den Infobereich minimieren",
-                                "Réduire dans la zone de notification à la fermeture",
-                                "Minimalizuj do zasobnika przy zamykaniu okna"), &state->close_to_tray)) {
+                        if (ImGui::Checkbox(blood_tr_ptr(413, lang), &state->close_to_tray)) {
                             g_closeToTray = state->close_to_tray;
                             state->action_settings_changed = true;
                         }
                         ImGui::TextDisabled("%s",
-                            tr(lang,
-                                "When enabled, you can fully exit only from the tray icon menu (Exit).",
-                                "Коли увімкнено, повністю закрити програму можна лише через меню трею (Вихід).",
-                                "启用后，只能通过托盘图标菜单（退出）完全关闭程序。",
-                                "Wenn aktiv, kann das Programm nur über das Tray-Menü (Beenden) geschlossen werden.",
-                                "Si activé, quittez complètement via le menu de la barre d'état (Quitter).",
-                                "Po włączeniu aplikację można zamknąć całkowicie tylko z menu zasobnika (Wyjdź)."));
+                            blood_tr_ptr(414, lang));
 
                         ImGui::Spacing();
                         ImGui::Separator();
                         ImGui::Spacing();
 
                         ImGui::TextColored(ImVec4(0.24f, 0.72f, 1.00f, 1.00f), "%s",
-                            tr(lang, "Software Updates:", "Оновлення програми:", "软件更新:", "Programm-Updates:", "Mises à jour :", "Aktualizacje programu:"));
+                            blood_tr_ptr(415, lang));
                         ImGui::Spacing();
                         ImGui::TextColored(ImVec4(0.35f, 0.88f, 0.55f, 1.00f),
                             "%s: v" LIFESCREEN_VERSION,
-                            tr(lang,
-                                "Current Application Version",
-                                "Поточна версія програми",
-                                "当前软件版本",
-                                "Aktuelle Programmversion",
-                                "Version actuelle de l'application",
-                                "Aktualna wersja programu"));
+                            blood_tr_ptr(416, lang));
 
                         LONG set_u_st = InterlockedCompareExchange(&g_updateState, 0, 0);
                         LONG set_u_pct = InterlockedCompareExchange(&g_updateProgressPct, 0, 0);
                         if (g_latestVersion[0] != '\0') {
                             ImGui::Text("%s: v%s",
-                                tr(lang, "Latest Version on GitHub", "Остання версія на GitHub", "GitHub 最新版本", "Neueste Version auf GitHub", "Dernière version sur GitHub", "Najnowsza wersja na GitHub"),
+                                blood_tr_ptr(417, lang),
                                 g_latestVersion);
                         } else if (set_u_st == 1) {
-                            ImGui::TextDisabled("%s", tr(lang, "Checking GitHub releases...", "Перевірка релізів GitHub...", "正在检查 GitHub 版本...", "Suche nach Updates...", "Vérification en cours...", "Sprawdzanie aktualizacji..."));
+                            ImGui::TextDisabled("%s", blood_tr_ptr(418, lang));
                         }
 
                         ImGui::Spacing();
-                        if (ImGui::Button(ic("\xEE\x9C\xAC", tr(lang, "Check for Updates", "Перевірити оновлення", "检查更新", "Nach Updates suchen", "Vérifier les mises à jour", "Sprawdź aktualizacje")))) {
+                        if (ImGui::Button(ic("\xEE\x9C\xAC", blood_tr_ptr(419, lang)))) {
                             start_update_check();
                         }
                         if (set_u_st == 3) {
                             ImGui::SameLine();
                             char btn_up[64];
-                            snprintf(btn_up, sizeof(btn_up), "%s v%s", tr(lang, "Download & Install", "Оновити до", "下载并更新", "Update installieren", "Installer", "Zainstaluj"), g_latestVersion);
+                            snprintf(btn_up, sizeof(btn_up), "%s v%s", blood_tr_ptr(420, lang), g_latestVersion);
                             ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.12f, 0.62f, 0.36f, 1.00f));
                             ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.16f, 0.74f, 0.44f, 1.00f));
                             ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
@@ -5861,11 +5175,11 @@ tr(lang, "MOV (*.mov - Video Editing / QuickTime)", "MOV (*.mov - Монтаж �
                         } else if (set_u_st == 2) {
                             ImGui::SameLine();
                             ImGui::TextColored(ImVec4(0.24f, 0.84f, 0.48f, 1.00f), "%s",
-                                tr(lang, "You are up to date!", "У вас остання версія!", "已是最新版本！", "Auf dem neuesten Stand!", "Vous êtes à jour !", "Masz najnowszą wersję!"));
+                                blood_tr_ptr(421, lang));
                         } else if (set_u_st == 6) {
                             ImGui::SameLine();
                             ImGui::TextColored(ImVec4(0.96f, 0.65f, 0.20f, 1.00f), "%s",
-                                tr(lang, "Could not reach GitHub", "Не вдалося перевірити GitHub", "无法连接 GitHub", "GitHub nicht erreichbar", "Impossible de joindre GitHub", "Nie udało się połączyć z GitHub"));
+                                blood_tr_ptr(422, lang));
                         }
                     }
                     ImGui::EndChild();
@@ -5899,7 +5213,7 @@ tr(lang, "MOV (*.mov - Video Editing / QuickTime)", "MOV (*.mov - Монтаж �
             ImGui::Begin("##SavedToast", NULL,
                 ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing);
             ImGui::TextColored(ImVec4(0.20f, 0.86f, 0.50f, 1.00f), "%s",
-                ic("\xEE\xA2\xB7", tr(lang, "Video Saved! Click to open folder", "Відео збережено! Клікніть, щоб відкрити теку", "视频已保存！点击打开文件夹", "Video gespeichert! Klicken zum Öffnen", "Vidéo enregistrée ! Cliquer pour ouvrir", "Wideo zapisane! Kliknij, aby otworzyć")));
+                ic("\xEE\xA2\xB7", blood_tr_ptr(423, lang)));
             ImGui::SameLine(tw - 34.0f);
             if (ImGui::SmallButton("X##CloseToast")) {
                 g_toastVisible = false;
